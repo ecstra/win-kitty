@@ -2,27 +2,9 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
-## Next (unreleased)
+## 0.51.1-win.1 (2026-11-28)
 
 Based on kitty 0.51.1.
-
-### Added
-
-- Dragging tabs. Drag one along the tab bar to move it, onto another kitty window to move it there, or out of kitty to open it in a new window where you drop it. Escape cancels.
-- Dragging selected text or a link out of kitty into other programs. A link to a file drops as the file, which Explorer copies.
-- Remote control over a Unix socket, `listen_on unix:PATH`.
-- `kitty +list-fonts` and the other `kitty +` commands, and the full `kitty --help`, print in any terminal, PowerShell included.
-- The installer can install kitty for you only, with no administrator prompt, which is now the default, or for everyone as before. It follows Windows' light or dark mode, with kitty's cat on its pages.
-- Custom shaders, `custom_shaders`. The installer now includes the shader compiler they need.
-- `restore_session_after_logout`. kitty saves its windows, tabs and scrollback when you sign out, restart or shut down, and brings them back the next time it starts.
-- Tab titles can show the program running in a window, `{tab.active_exe}`, and how much memory a tab's programs use, `{tab.children_mem_usage}`. `confirm_os_window_close` with `count-background` counts programs left running in the background.
-- Launch wrappers, `launch_wrapper.py`.
-- Typing with an input method, such as Japanese, Chinese or Korean. The text you are composing shows at the cursor, and the list of words opens beside it.
-- `remap_modifiers`.
-- Automatic color themes switch as soon as you change Windows between light and dark.
-- Panels, `kitten panel`. kitty can sit as a bar on a screen edge that maximised windows leave free, above other windows, or behind your desktop icons like a live wallpaper.
-- The quick access terminal, `kitten quick-access-terminal`, a kitty that drops down from the top of the screen and hides again when you run it again, or on a hotkey you set with `hotkey` in quick-access-terminal.conf, which the next run picks up when you change it. The installer can start it hidden when you sign in.
-- The dnd kitten, and drag and drop for programs inside kitty, which can take every format a drop offers, copy or move files and folders from this machine, and drag their own data out to other programs and other kitty windows.
 
 ### Fixed
 
@@ -64,6 +46,24 @@ Based on kitty 0.51.1.
 - A hidden kitty window closes when another program asks it to, even with `confirm_os_window_close` set, instead of waiting on a question in a window no one can see.
 - The themes kitten refreshes its list of themes once its saved copy is old, where Windows refused to replace a file it still held open.
 - `background_image` and `window_logo_path` show their picture. Loading it failed on Windows for every picture.
+
+### Added
+
+- Dragging tabs. Drag one along the tab bar to move it, onto another kitty window to move it there, or out of kitty to open it in a new window where you drop it. Escape cancels.
+- Dragging selected text or a link out of kitty into other programs. A link to a file drops as the file, which Explorer copies.
+- Remote control over a Unix socket, `listen_on unix:PATH`.
+- `kitty +list-fonts` and the other `kitty +` commands, and the full `kitty --help`, print in any terminal, PowerShell included.
+- The installer can install kitty for you only, with no administrator prompt, which is now the default, or for everyone as before. It follows Windows' light or dark mode, with kitty's cat on its pages.
+- Custom shaders, `custom_shaders`. The installer now includes the shader compiler they need.
+- `restore_session_after_logout`. kitty saves its windows, tabs and scrollback when you sign out, restart or shut down, and brings them back the next time it starts.
+- Tab titles can show the program running in a window, `{tab.active_exe}`, and how much memory a tab's programs use, `{tab.children_mem_usage}`. `confirm_os_window_close` with `count-background` counts programs left running in the background.
+- Launch wrappers, `launch_wrapper.py`.
+- Typing with an input method, such as Japanese, Chinese or Korean. The text you are composing shows at the cursor, and the list of words opens beside it.
+- `remap_modifiers`.
+- Automatic color themes switch as soon as you change Windows between light and dark.
+- Panels, `kitten panel`. kitty can sit as a bar on a screen edge that maximised windows leave free, above other windows, or behind your desktop icons like a live wallpaper.
+- The quick access terminal, `kitten quick-access-terminal`, a kitty that drops down from the top of the screen and hides again when you run it again, or on a hotkey you set with `hotkey` in quick-access-terminal.conf, which the next run picks up when you change it. The installer can start it hidden when you sign in.
+- The dnd kitten, and drag and drop for programs inside kitty, which can take every format a drop offers, copy or move files and folders from this machine, and drag their own data out to other programs and other kitty windows.
 
 ### Changed
 

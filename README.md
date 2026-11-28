@@ -1,9 +1,11 @@
 <p align="center">
   <img
     width="700"
-    alt="kitty for Windows"
+    alt="win-kitty, the kitty terminal for Windows"
     src="logo/header.png" />
 </p>
+
+<h3 align="center">The kitty terminal for Windows, running natively on Windows 11</h3>
 
 <p align="center">
   <br>
@@ -16,7 +18,7 @@
 
 ## Overview
 
-[kitty](https://github.com/kovidgoyal/kitty) is a fast terminal that draws everything on your graphics card. This is kitty running natively on Windows 11. No WSL, no X server, nothing to set up first.
+[kitty](https://github.com/kovidgoyal/kitty) is a fast terminal that draws everything on your graphics card. win-kitty is my unofficial port of it, so you can run the kitty terminal on Windows 11 natively. No WSL, no X server, nothing to set up first.
 
 I built it so I could use kitty as my daily terminal on Windows, and it does that for me. It is still young and it has bugs. The things under What works are the ones I use every day, so they get the most testing.
 
@@ -26,7 +28,7 @@ I built it so I could use kitty as my daily terminal on Windows, and it does tha
 > [!IMPORTANT]
 > None of the Windows work is in upstream kitty. Report problems with this build [here](https://github.com/ecstra/win-kitty/issues), not on the upstream tracker.
 
-<img alt="kitty on Windows" src="https://github.com/user-attachments/assets/cf5382f5-386d-4832-a0e9-f172f1f70252" />
+<img alt="A kitty window on Windows 11 in the Dimmed Monokai theme over a desert wallpaper, showing split panes, a picture drawn with kitten icat, a side by side diff, PowerShell beside bash, and nano" src="site/img/tour.webp" />
 
 ## What works
 
@@ -73,7 +75,7 @@ kitty-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 kitty reads `%USERPROFILE%\.config\kitty\kitty.conf`, the same place it uses on Linux. It does not look in `%APPDATA%`.
 
 1. Make the folder `%USERPROFILE%\.config\kitty`, since the installer does not.
-2. For the setup in the screenshot, copy `kitty.conf` and the `kitty-themes` folder from [example/.config/kitty](example/.config/kitty) into it.
+2. For the theme, font and glass in the animation at the top, copy `kitty.conf` and the `kitty-themes` folder from [example/.config/kitty](example/.config/kitty) into it.
 
 Save the file and kitty picks up the change without a restart. To keep your config somewhere else, set `KITTY_CONFIG_DIRECTORY`.
 

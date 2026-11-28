@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>win-kitty, the kitty terminal for Windows 11</title>
+<meta name="description" content="Run the kitty terminal natively on Windows 11. win-kitty is my unofficial port of kitty, the fast GPU based terminal, with splits, tabs, images in the terminal, kittens, custom shaders and acrylic. No WSL needed.">
+<link rel="canonical" href="https://ecstra.github.io/win-kitty/">
+<link rel="icon" href="favicon.ico">
+<link rel="preload" href="fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:title" content="win-kitty, the kitty terminal for Windows 11">
+<meta property="og:description" content="The kitty terminal, running natively on Windows 11. Bring your kitty.conf, your shell and your theme. No WSL, no X server, nothing to set up first.">
+<meta property="og:url" content="https://ecstra.github.io/win-kitty/">
+<meta property="og:image" content="https://ecstra.github.io/win-kitty/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#06080b">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "win-kitty",
+  "alternateName": "kitty for Windows",
+  "description": "An unofficial native Windows 11 port of the kitty terminal emulator.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 11",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "downloadUrl": "https://github.com/ecstra/win-kitty/releases/latest",
+  "codeRepository": "https://github.com/ecstra/win-kitty",
+  "screenshot": "https://ecstra.github.io/win-kitty/img/og.jpg",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<style>
+  /* Google Sans Flex, kept on this site rather than fetched from Google, so a
+     visit contacts nobody else. Latin only, with the optical size, weight and
+     roundness axes the type scale uses. Licence in fonts/OFL.txt. */
+  @font-face {
+    font-family: "Google Sans Flex";
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url("fonts/google-sans-flex-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+
+  /* My m3e design system, the dark blue scheme. The page is one near black
+     ground, and only what needs to stand apart, a card or a row, steps up by
+     tone, with no borders, shadows or glass. Blue is a fill for the one main
+     action and a tint or glyph colour for what is picked. The system's book
+     holds the orange scheme's values only, so these are its roles and tone
+     steps turned to the system's own blue, the vivid blue icon tone. */
+  :root {
+    color-scheme: dark;
+    --window: #06080b;
+    --card: #1c1f25;
+    --muted: #252930;
+    --fg: #f0f4fa;
+    --fg-muted: #a8adb5;
+    --primary: #7aabfc;
+    --on-primary: #0b0b0c;
+    --primary-glyph: #7aabfc;
+    --primary-tint: #26344a;
+    --primary-text: #7aabfc;
+    --radius-card: 22px;
+    --radius-inner: 4.4px;
+    --radius-small: 8.8px;
+    --radius-medium: 13.2px;
+    --radius-full: 100px;
+    --group-gap: 2.2px;
+    --font: "Google Sans Flex", Roboto, "Noto Sans", system-ui, sans-serif;
+    --font-term: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --measure: 62ch;
+    /* Section descriptions and the footer are a sentence or two, so they take a longer line */
+    --measure-wide: 80ch;
+    --frame: min(1240px, 100% - 2 * clamp(0px, 2vw, 22px));
+    /* M3E's fast spatial spring as a curve, for the press of a button */
+    --ease-fast-spatial: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+    --duration-fast-spatial: 350ms;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--window);
+    color: var(--fg);
+    font: 400 17.6px/25.3px var(--font);
+    font-optical-sizing: auto;
+  }
+  ::selection { background: var(--primary-tint); color: var(--fg); }
+  a { color: var(--primary-text); text-underline-offset: 0.18em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid var(--primary-glyph); outline-offset: 2px; border-radius: 4.4px; }
+  img, video { display: block; max-width: 100%; height: auto; }
+  code, kbd {
+    font-family: var(--font-term);
+    font-size: 0.88em;
+    padding: 0.08em 0.4em;
+    border-radius: 4.4px;
+    background: var(--card);
+    overflow-wrap: anywhere;
+  }
+
+  /* A title bar and the content, both straight on the ground */
+  .bar { width: var(--frame); margin-inline: auto; display: flex; align-items: center; justify-content: space-between; padding: 14px clamp(14px, 3vw, 44px); }
+  .bar img { height: 44px; width: auto; }
+  .bar nav { display: flex; gap: 4.4px; }
+  .bar nav a {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 17.6px;
+    border-radius: var(--radius-full);
+    color: var(--fg);
+    text-decoration: none;
+    font: 500 15.4px/20.9px var(--font);
+  }
+  .bar nav a:hover { background: color-mix(in srgb, var(--fg) 8%, var(--window)); }
+  .bar nav a:active { background: color-mix(in srgb, var(--fg) 10%, var(--window)); }
+
+  .page {
+    width: var(--frame);
+    margin-inline: auto;
+    padding: clamp(28px, 5vw, 66px) clamp(18px, 3vw, 44px) clamp(40px, 6vw, 88px);
+  }
+
+  /* Type: display large for the one hero line, headline large for sections,
+     body large to read. The brand roles round their terminals. */
+  h1 {
+    margin: 0;
+    max-width: 16ch;
+    font: 500 clamp(39.6px, 6vw, 62.7px)/1.123 var(--font);
+    font-variation-settings: "ROND" 100;
+  }
+  h2 {
+    margin: 0;
+    max-width: 24ch;
+    font: 400 clamp(26.4px, 3.4vw, 35.2px)/1.228 var(--font);
+    font-variation-settings: "ROND" 100;
+  }
+  p { margin: 0; }
+  .lede {
+    max-width: var(--measure);
+    margin-top: 22px;
+    color: var(--fg-muted);
+    font: 400 clamp(17.6px, 2vw, 24.2px)/1.273 var(--font);
+    font-variation-settings: "ROND" 100;
+  }
+  .fine { max-width: var(--measure); margin-top: 17.6px; color: var(--fg-muted); font-size: 13.2px; line-height: 18.26px; }
+
+  /* Buttons: medium pills, the filled one the single main action and the
+     tonal one a tone off the ground. Hover is a state layer that lands at
+     once, and a press tightens the corners on the fast spatial spring. */
+  .actions { display: flex; flex-wrap: wrap; gap: 13.2px; margin-top: 35.2px; }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8.8px;
+    height: 61.6px;
+    padding: 0 30.8px;
+    border-radius: var(--radius-full);
+    font: 500 17.6px/25.3px var(--font);
+    text-decoration: none;
+    transition: border-radius var(--duration-fast-spatial) var(--ease-fast-spatial);
+  }
+  .button:active { border-radius: var(--radius-medium); }
+  .button svg { width: 22px; height: 22px; }
+  .button.primary { background: var(--primary); color: var(--on-primary); }
+  .button.primary:hover { background: color-mix(in srgb, var(--on-primary) 8%, var(--primary)); }
+  .button.primary:active { background: color-mix(in srgb, var(--on-primary) 10%, var(--primary)); }
+  .button.tonal { background: var(--card); color: var(--fg); }
+  .button.tonal:hover { background: color-mix(in srgb, var(--fg) 8%, var(--card)); }
+  .button.tonal:active { background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
+
+  /* Pictures sit at the card corner, flat on the ground */
+  figure { margin: 0; }
+  .shot img,
+  .shot video { width: 100%; border-radius: var(--radius-card); background: var(--card); }
+  figcaption { max-width: var(--measure); margin-top: 11px; color: var(--fg-muted); font-size: 13.2px; line-height: 18.26px; }
+  .tour { margin-top: clamp(40px, 6vw, 66px); }
+  /* The shader clips are videos, since animated WebP turns their slow dark
+     gradients blocky. Without scripts a video cannot honour reduced motion,
+     so a still stands in for it there. */
+  .shot .still { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .shot .motion { display: none; }
+    .shot .still { display: block; }
+    .button { transition: none; }
+  }
+
+  /* A feature: what it does for you in a few lines, then the picture of it */
+  .feature { margin-top: clamp(64px, 10vw, 121px); }
+  /* The heading in the bright text, its description a step back in the
+     secondary text, with code names kept bright so they stand out */
+  .feature p { max-width: var(--measure-wide); margin-top: 13.2px; color: var(--fg-muted); }
+  .feature p code { color: var(--fg); }
+  .feature .media { margin-top: 30.8px; }
+  .feature .media + .media { margin-top: 35.2px; }
+
+  /* Made for Windows 11: short facts as cards a tone off the ground */
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13.2px; margin: 30.8px 0 0; padding: 0; list-style: none; }
+  .facts li { padding: 22px; background: var(--card); border-radius: var(--radius-card); }
+  .facts strong { display: block; margin-bottom: 4.4px; font-weight: 500; }
+  .facts span { color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
+  .facts code { background: var(--muted); white-space: nowrap; }
+
+  /* Install, three steps in order, each number in the system's nine sided
+     cookie beside the step's title, primary under the dark ink as a step takes */
+  .install { margin-top: clamp(64px, 10vw, 121px); }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13.2px; margin: 30.8px 0 0; padding: 0; list-style: none; }
+  .steps li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 11px 11px; align-content: start; padding: 22px; background: var(--card); border-radius: var(--radius-card); }
+  .steps .num {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30.8px;
+    height: 30.8px;
+    color: var(--on-primary);
+    font: 600 15.4px/1 var(--font);
+    font-variation-settings: "ROND" 100;
+    font-variant-numeric: tabular-nums;
+  }
+  .steps .num svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--primary); }
+  .steps .num span { position: relative; }
+  .steps strong { font-weight: 500; font-size: 17.6px; line-height: 25.3px; }
+  .steps p { grid-column: 1 / -1; color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
+  .steps code { background: var(--muted); }
+  .install > p { max-width: var(--measure-wide); margin-top: 22px; color: var(--fg-muted); }
+
+  /* Not there yet, a card holding the gaps as a grouped list: rows 2 apart on
+     the fill, round at the group's outer corners and tight where they meet */
+  .missing { margin-top: clamp(48px, 7vw, 77px); padding: clamp(22px, 4vw, 35.2px); background: var(--card); border-radius: var(--radius-card); }
+  .missing h2 { font-size: 26.4px; line-height: 35.2px; }
+  .missing p { max-width: var(--measure-wide); margin-top: 13.2px; color: var(--fg-muted); }
+  .rows { display: flex; flex-direction: column; gap: var(--group-gap); margin: 22px 0 0; padding: 0; list-style: none; }
+  .rows li { display: flex; align-items: center; min-height: 61.6px; padding: 13.2px 22px; background: var(--muted); border-radius: var(--radius-inner); }
+  .rows li:first-child { border-top-left-radius: var(--radius-card); border-top-right-radius: var(--radius-card); }
+  .rows li:last-child { border-bottom-left-radius: var(--radius-card); border-bottom-right-radius: var(--radius-card); }
+
+  footer { width: var(--frame); margin-inline: auto; padding: 35.2px clamp(14px, 3vw, 44px) 52.8px; color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
+  footer p { max-width: var(--measure-wide); margin: 0 0 17.6px; }
+  footer ul { display: flex; flex-wrap: wrap; gap: 8.8px 26.4px; margin: 0; padding: 0; list-style: none; }
+  footer a { color: var(--fg); }
+
+  /* A phone: the content fills the screen with narrow gutters */
+  @media (max-width: 760px) {
+    :root { --frame: 100%; }
+    .steps, .facts { grid-template-columns: 1fr; }
+    .bar nav .wide { display: none; }
+  }
+  @media (min-width: 761px) and (max-width: 1000px) {
+    .facts { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<!-- The nine sided cookie from my design system's HeroShape, drawn once and reused -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><path id="cookie" d="M76.97 0.52Q79.14 1.05 81.08 2.47Q83.03 3.89 84.82 5.83Q86.62 7.78 88.19 9.8Q89.76 11.82 91.18 13.46Q92.6 15.11 94.17 16.16Q95.74 17.2 97.61 17.43Q99.48 17.65 101.65 17.35Q103.82 17.05 106.37 16.46Q108.91 15.86 111.45 15.48Q114 15.11 116.46 15.33Q118.93 15.56 120.88 16.53Q122.82 17.5 124.17 19.3Q125.51 21.09 126.11 23.41Q126.71 25.73 126.86 28.42Q127.01 31.12 126.86 33.66Q126.71 36.2 126.79 38.37Q126.86 40.54 127.38 42.34Q127.91 44.13 129.18 45.48Q130.45 46.82 132.32 48.02Q134.19 49.22 136.51 50.34Q138.83 51.46 141 52.88Q143.17 54.3 144.96 56.03Q146.76 57.75 147.58 59.77Q148.4 61.78 148.33 64.03Q148.25 66.27 147.21 68.44Q146.16 70.61 144.51 72.71Q142.87 74.8 141.15 76.67Q139.43 78.54 138.01 80.26Q136.58 81.98 135.91 83.7Q135.24 85.42 135.31 87.29Q135.39 89.16 136.06 91.26Q136.73 93.35 137.78 95.74Q138.83 98.14 139.58 100.61Q140.32 103.07 140.55 105.54Q140.77 108.01 140.18 110.11Q139.58 112.2 138.08 113.77Q136.58 115.34 134.34 116.39Q132.1 117.44 129.55 117.96Q127.01 118.48 124.47 118.86Q121.92 119.23 119.68 119.68Q117.44 120.13 115.87 120.95Q114.29 121.77 113.1 123.27Q111.9 124.77 111.15 126.79Q110.4 128.81 109.66 131.27Q108.91 133.74 107.86 136.21Q106.81 138.68 105.47 140.7Q104.12 142.72 102.25 143.92Q100.38 145.11 98.21 145.34Q96.04 145.56 93.65 144.96Q91.26 144.36 88.94 143.09Q86.62 141.82 84.45 140.47Q82.28 139.13 80.34 138.01Q78.39 136.88 76.6 136.51Q74.8 136.14 73 136.51Q71.21 136.88 69.26 138.01Q67.32 139.13 65.15 140.47Q62.98 141.82 60.66 143.09Q58.34 144.36 55.95 144.96Q53.56 145.56 51.39 145.34Q49.22 145.11 47.35 143.92Q45.48 142.72 44.13 140.7Q42.79 138.68 41.74 136.21Q40.69 133.74 39.94 131.27Q39.2 128.81 38.45 126.79Q37.7 124.77 36.5 123.27Q35.31 121.77 33.73 120.95Q32.16 120.13 29.92 119.68Q27.68 119.23 25.13 118.86Q22.59 118.48 20.05 117.96Q17.5 117.44 15.26 116.39Q13.02 115.34 11.52 113.77Q10.02 112.2 9.42 110.11Q8.83 108.01 9.05 105.54Q9.28 103.07 10.02 100.61Q10.77 98.14 11.82 95.74Q12.87 93.35 13.54 91.26Q14.21 89.16 14.29 87.29Q14.36 85.42 13.69 83.7Q13.02 81.98 11.59 80.26Q10.17 78.54 8.45 76.67Q6.73 74.8 5.09 72.71Q3.44 70.61 2.39 68.44Q1.35 66.27 1.27 64.03Q1.2 61.78 2.02 59.77Q2.84 57.75 4.64 56.03Q6.43 54.3 8.6 52.88Q10.77 51.46 13.09 50.34Q15.41 49.22 17.28 48.02Q19.15 46.82 20.42 45.48Q21.69 44.13 22.22 42.34Q22.74 40.54 22.81 38.37Q22.89 36.2 22.74 33.66Q22.59 31.12 22.74 28.42Q22.89 25.73 23.49 23.41Q24.09 21.09 25.43 19.3Q26.78 17.5 28.72 16.53Q30.67 15.56 33.14 15.33Q35.6 15.11 38.22 15.48Q40.84 15.86 43.31 16.46Q45.78 17.05 47.95 17.35Q50.12 17.65 51.99 17.43Q53.86 17.2 55.43 16.16Q57 15.11 58.42 13.46Q59.84 11.82 61.41 9.8Q62.98 7.78 64.78 5.83Q66.57 3.89 68.52 2.47Q70.46 1.05 72.63 0.52Q74.8 0 76.97 0.52Z"/></defs></svg>
+<header class="bar">
+  <a href="./" aria-label="win-kitty home"><img src="header.png" alt="win-kitty" width="211" height="44"></a>
+  <nav aria-label="Main">
+    <a class="wide" href="#install">Install</a>
+    <a class="wide" href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Docs</a>
+    <a class="wide" href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-changelog.md">Changelog</a>
+    <a href="https://github.com/ecstra/win-kitty">GitHub</a>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="hero">
+    <h1>The kitty terminal, running natively on Windows 11</h1>
+    <p class="lede">win-kitty is my unofficial port of <a href="https://sw.kovidgoyal.net/kitty/">kitty</a>, the fast terminal that draws everything on your graphics card. Bring your kitty.conf, your shell and your theme. No WSL, no X server, nothing to set up first.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/ecstra/win-kitty/releases/latest">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zm7.5 0H15v6.5H8.5zM1 8.5h6.5V15H1zm7.5 0H15V15H8.5z"/></svg>
+        Download for Windows 11
+      </a>
+      <a class="button tonal" href="https://github.com/ecstra/win-kitty">Source on GitHub</a>
+    </div>
+    <p class="fine">Free and open source under GPLv3. My releases are not signed yet, so Windows may say the publisher is unknown. Choose More info, then Run anyway.</p>
+  </div>
+
+  <figure class="shot tour">
+    <picture>
+      <source srcset="img/images.webp" media="(prefers-reduced-motion: reduce)">
+      <img src="img/tour.webp" width="1280" height="723" alt="A kitty window in the Dimmed Monokai theme over a desert wallpaper, showing split panes, a picture of a snake drawn with kitten icat, a side by side diff, PowerShell beside bash, and nano" fetchpriority="high">
+    </picture>
+    <figcaption>One kitty window over the desktop: splits, a picture drawn with kitten icat, a side by side diff, PowerShell beside bash, and nano.</figcaption>
+  </figure>
+
+  <section class="feature" aria-labelledby="setup">
+    <h2 id="setup">Bring your setup with you</h2>
+    <p>Copy your kitty.conf over from Linux or a Mac into <code>%USERPROFILE%\.config\kitty</code> and it works as it is. Splits, named tabs and saved sessions come along, and come back after a restart.</p>
+    <figure class="shot media">
+      <img src="img/splits.webp" width="1280" height="723" loading="lazy" alt="kitty split into three panes: a file listing, a git history graph and a running server's log">
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="images">
+    <h2 id="images">Pictures right in the terminal</h2>
+    <p><code>kitten icat</code> shows a picture right where you type, and anything that speaks the kitty graphics protocol draws its own the same way.</p>
+    <figure class="shot media">
+      <img src="img/images.webp" width="1280" height="723" loading="lazy" alt="A picture of a snake shown inline in the terminal after running kitten icat snek.png">
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="shells">
+    <h2 id="shells">Every shell you already use</h2>
+    <p>PowerShell, cmd, and zsh or bash from MSYS2, Cygwin or Git Bash, each with shell integration. Editors and other full screen programs work as they should.</p>
+    <figure class="shot media">
+      <img src="img/shells.webp" width="1280" height="723" loading="lazy" alt="PowerShell and bash side by side in one kitty tab">
+      <figcaption>PowerShell and bash side by side in one tab.</figcaption>
+    </figure>
+    <figure class="shot media">
+      <img src="img/editor.webp" width="1280" height="723" loading="lazy" alt="nano editing a Python file with syntax colours and line numbers">
+      <figcaption>nano with syntax colours in a tab of its own.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="kittens">
+    <h2 id="kittens">kitty's own tools come along</h2>
+    <p>Side by side diffs with <code>kitten diff</code>, links picked by keyboard with <code>hints</code>, colour schemes with <code>themes</code>, and files dragged in and out with <code>dnd</code>.</p>
+    <figure class="shot media">
+      <img src="img/kittens.webp" width="1280" height="723" loading="lazy" alt="kitten diff comparing two versions of a Python file side by side, removed lines tinted red and added lines tinted green">
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="dropdown">
+    <h2 id="dropdown">A terminal one key away</h2>
+    <p><code>kitten quick-access-terminal</code> drops kitty down from the top of the screen on a hotkey of your choice, and hides it again on the next press.</p>
+    <figure class="shot media">
+      <img src="img/dropdown.webp" width="1600" height="533" loading="lazy" alt="A kitty drop-down terminal across the top of the screen showing a git history, with the desktop wallpaper below it">
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="looks">
+    <h2 id="looks">Make it look like yours</h2>
+    <p>Themes, fonts, background pictures, acrylic glass and custom shaders. kitty ships a set of shaders, and you can port your own, like these three.</p>
+    <figure class="shot media">
+      <video class="motion" src="img/shader-crt.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-crt-still.webp" aria-label="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow"></video>
+      <img class="still" src="img/shader-crt-still.webp" width="1280" height="723" loading="lazy" alt="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow">
+      <figcaption>An old CRT monitor, ported from Timothy Lottes' public domain <a href="https://www.shadertoy.com/view/MtSfRK">CRT shader</a>.</figcaption>
+    </figure>
+    <figure class="shot media">
+      <video class="motion" src="img/shader-matrix.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-matrix-still.webp" aria-label="Green Matrix code rain falling behind the terminal text, softened as if behind frosted glass"></video>
+      <img class="still" src="img/shader-matrix-still.webp" width="1280" height="723" loading="lazy" alt="Green Matrix code rain falling behind the terminal text, softened as if behind frosted glass">
+      <figcaption>Matrix rain behind frosted glass, built on kitty's own <code>inside-the-matrix</code>.</figcaption>
+    </figure>
+    <figure class="shot media">
+      <video class="motion" src="img/shader-aurora.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-aurora-still.webp" aria-label="Green northern lights moving across a starry sky behind the terminal text"></video>
+      <img class="still" src="img/shader-aurora-still.webp" width="1280" height="723" loading="lazy" alt="Green northern lights moving across a starry sky behind the terminal text">
+      <figcaption>Northern lights, ported from <a href="https://www.shadertoy.com/view/XtGGRt">Auroras</a> by nimitz, under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="windows">
+    <h2 id="windows">Made for Windows 11</h2>
+    <ul class="facts">
+      <li><strong>Acrylic glass</strong><span>The frosted background Windows Terminal has, and it stays frosted when the window loses focus.</span></li>
+      <li><strong>Light and dark</strong><span>Your theme can follow Windows when it switches between light and dark mode.</span></li>
+      <li><strong>Open in kitty</strong><span>Right click a folder in File Explorer to open kitty there.</span></li>
+      <li><strong>Sharp on every screen</strong><span>Per monitor scaling, so text stays crisp when you drag a window to another screen.</span></li>
+      <li><strong>Instant typing</strong><span>Keys show up with no lag, and kitty draws at your monitor's real refresh rate.</span></li>
+      <li><strong>Scriptable</strong><span>Drive kitty from scripts and other programs with <code>kitten @</code>.</span></li>
+    </ul>
+  </section>
+
+  <section class="install" aria-labelledby="install">
+    <h2 id="install">Install</h2>
+    <ol class="steps">
+      <li><span class="num" aria-hidden="true"><svg viewBox="0 0 149.6 149.6"><use href="#cookie"/></svg><span>1</span></span><strong>Download</strong><p>Get <code>kitty-setup.exe</code> from the <a href="https://github.com/ecstra/win-kitty/releases/latest">latest release</a>.</p></li>
+      <li><span class="num" aria-hidden="true"><svg viewBox="0 0 149.6 149.6"><use href="#cookie"/></svg><span>2</span></span><strong>Run it</strong><p>Pick Install for me only, which needs no administrator prompt, or Install for all users. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></li>
+      <li><span class="num" aria-hidden="true"><svg viewBox="0 0 149.6 149.6"><use href="#cookie"/></svg><span>3</span></span><strong>Bring your config</strong><p>Put your kitty.conf in <code>%USERPROFILE%\.config\kitty</code>, the same place kitty reads it from on Linux.</p></li>
+    </ol>
+    <p>Want to build it yourself? The <a href="https://github.com/ecstra/win-kitty#readme">README</a> has the steps.</p>
+  </section>
+
+  <section class="missing" aria-labelledby="missing">
+    <h2 id="missing">Not there yet</h2>
+    <p>It's still young and it has bugs. These are the gaps I know of.</p>
+    <ul class="rows">
+      <li>Kittens outside kitty. Run them from a kitty window for now.</li>
+      <li>Drag and drop with a program running over ssh.</li>
+    </ul>
+    <p>The full list is in the <a href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Windows port notes</a>, and I'd like to hear about anything else on <a href="https://github.com/ecstra/win-kitty/issues">my issue tracker</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>kitty is made by <a href="https://github.com/kovidgoyal">Kovid Goyal</a>, and everything that makes it good is his work. The Windows port is mine, and none of it is in upstream kitty, so please report problems on my tracker, not upstream's.</p>
+  <ul>
+    <li><a href="https://github.com/ecstra/win-kitty/issues">Report a problem</a></li>
+    <li><a href="https://github.com/ecstra/win-kitty/blob/master/docs/code-signing-policy.md">Code signing policy</a></li>
+    <li><a href="https://github.com/ecstra/win-kitty/blob/master/LICENSE">GPLv3 licence</a></li>
+    <li><a href="https://sw.kovidgoyal.net/kitty/">kitty's own documentation</a></li>
+    <li><a href="fonts/OFL.txt">Font licence</a></li>
+  </ul>
+</footer>
+</body>
+</html>
