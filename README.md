@@ -34,8 +34,8 @@ I built it so I could use kitty as my daily terminal on Windows, and it does tha
 * **Title bar:** kitty draws its own in the terminal's colours, so the whole window looks like one piece.
 * **Shells:** pwsh, Windows PowerShell, cmd, and MSYS2 or Cygwin shells like zsh and bash, with shell integration for each.
 * **No flicker in zsh:** MSYS2 and Cygwin shells get a real terminal of their own, so zsh stays still while you type.
-* **Images:** `kitten icat` and the kitty graphics protocol.
-* **Kittens:** icat, hints, unicode_input, diff, themes, choose-files and ask.
+* **Images:** `kitten icat`, the kitty graphics protocol, and a picture behind your terminal with `background_image`.
+* **Kittens:** icat, hints, unicode_input, diff, themes, choose-files, ask and dnd.
 * **Remote control:** `kitty @` over `listen_on unix:` or `listen_on tcp:`.
 * **Notifications:** real Windows notifications from kitty.
 * **Explorer:** an Open in kitty entry when you right click a folder.
@@ -48,6 +48,7 @@ I built it so I could use kitty as my daily terminal on Windows, and it does tha
 ## What is missing
 
 * Kittens outside kitty. Run them from a kitty window.
+* Drag and drop with a program running over ssh, such as the dnd kitten on another machine.
 * Emoji typed at an MSYS2 zsh prompt show up in pieces like `<d83d>`. That is zsh on Cygwin and it happens in Windows Terminal too. Emoji in output are fine.
 
 The full list, with what is still untested, is in [docs/windows-port.md](docs/windows-port.md).
@@ -55,8 +56,11 @@ The full list, with what is still untested, is in [docs/windows-port.md](docs/wi
 ## Install
 
 1. Download `kitty-setup.exe` from the [latest release](https://github.com/ecstra/win-kitty/releases/latest).
-2. Run it and say yes to the administrator prompt.
-3. Pick whether you want kitty on your PATH, the Explorer entry and a desktop shortcut.
+2. Run it. My releases are not signed yet, so if Windows says the publisher is unknown, choose More info and then Run anyway.
+3. Pick Install for me only, which needs no administrator prompt, or Install for all users.
+4. Pick whether you want kitty on your PATH, Open in kitty in Explorer's right click menu, a desktop shortcut, and the quick access terminal started when you sign in.
+
+An install for all users on Windows 11 also offers Open in kitty in the main right click menu, off unless you tick it, since it adds a certificate to your computer's trusted certificates.
 
 Everything kitty needs comes with it. For a silent install, run
 
