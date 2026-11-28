@@ -120,7 +120,16 @@
   /* Every picture is a real kitty window over the desktop, so it gets the
      soft shadow a Windows 11 window casts */
   figure { margin: 0; }
-  .shot img { width: 100%; border-radius: 8px; box-shadow: var(--shadow); background: #1e1e1e; }
+  .shot img,
+  .shot video { display: block; width: 100%; height: auto; border-radius: 8px; box-shadow: var(--shadow); background: #1e1e1e; }
+  /* The shader clips are videos, since animated WebP turns their slow dark
+     gradients blocky. Without scripts a video cannot honour reduced motion,
+     so a still stands in for it there. */
+  .shot .still { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .shot .motion { display: none; }
+    .shot .still { display: block; }
+  }
   figcaption { margin-top: 0.8rem; font-size: 0.9rem; color: var(--text-quiet); max-width: var(--measure); }
   .tour { margin-top: clamp(2.5rem, 5vw, 4rem); }
 
@@ -132,9 +141,7 @@
   .feature p,
   .install p { max-width: var(--measure); margin: 1rem 0 0; }
   .feature .media { margin-top: 2rem; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
-  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 1.5rem; }
-  .looks .lead { grid-column: 1 / -1; }
+  .feature .media + .media { margin-top: 2.75rem; }
 
   /* Made for Windows 11: short facts in a grid, no pictures */
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.75rem 2.5rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
@@ -161,7 +168,7 @@
   footer ul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; margin: 0; padding: 0; list-style: none; }
 
   @media (max-width: 760px) {
-    .pair, .looks, .steps { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
     .bar nav { gap: 1rem; }
     .bar nav .wide { display: none; }
   }
@@ -220,16 +227,14 @@
   <section class="feature" aria-labelledby="shells">
     <h2 id="shells">Every shell you already use</h2>
     <p>PowerShell 7, Windows PowerShell, cmd, and zsh or bash from MSYS2, Cygwin or Git Bash, each with shell integration. Full screen programs such as editors and pagers draw the way they should.</p>
-    <div class="pair media">
-      <figure class="shot">
-        <img src="img/shells.webp" width="1280" height="723" loading="lazy" alt="PowerShell and bash side by side in one kitty tab">
-        <figcaption>PowerShell and bash side by side in one tab.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="img/editor.webp" width="1280" height="723" loading="lazy" alt="nano editing a Python file with syntax colours and line numbers">
-        <figcaption>nano with syntax colours in a tab of its own.</figcaption>
-      </figure>
-    </div>
+    <figure class="shot media">
+      <img src="img/shells.webp" width="1280" height="723" loading="lazy" alt="PowerShell and bash side by side in one kitty tab">
+      <figcaption>PowerShell and bash side by side in one tab.</figcaption>
+    </figure>
+    <figure class="shot media">
+      <img src="img/editor.webp" width="1280" height="723" loading="lazy" alt="nano editing a Python file with syntax colours and line numbers">
+      <figcaption>nano with syntax colours in a tab of its own.</figcaption>
+    </figure>
   </section>
 
   <section class="feature" aria-labelledby="kittens">
@@ -251,29 +256,21 @@
   <section class="feature" aria-labelledby="looks">
     <h2 id="looks">Make it look like yours</h2>
     <p>Themes, fonts, background pictures, acrylic glass, and since kitty 0.51 custom shaders, which run on Windows the same as anywhere else. kitty ships a set of shaders, and you can write or port your own, like the three below.</p>
-    <div class="looks media">
-      <figure class="shot lead">
-        <picture>
-          <source srcset="img/shader-matrix-still.webp" media="(prefers-reduced-motion: reduce)">
-          <img src="img/shader-matrix.webp" width="1280" height="723" loading="lazy" alt="Green Matrix code rain falling behind the terminal text, softened as if behind frosted glass">
-        </picture>
-        <figcaption>Matrix rain behind frosted glass, built on kitty's own <code>inside-the-matrix</code>.</figcaption>
-      </figure>
-      <figure class="shot">
-        <picture>
-          <source srcset="img/shader-crt-still.webp" media="(prefers-reduced-motion: reduce)">
-          <img src="img/shader-crt.webp" width="960" height="543" loading="lazy" alt="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow">
-        </picture>
-        <figcaption>An old CRT monitor, ported from Timothy Lottes' public domain <a href="https://www.shadertoy.com/view/MtSfRK">CRT shader</a>.</figcaption>
-      </figure>
-      <figure class="shot">
-        <picture>
-          <source srcset="img/shader-aurora-still.webp" media="(prefers-reduced-motion: reduce)">
-          <img src="img/shader-aurora.webp" width="960" height="543" loading="lazy" alt="Green northern lights moving across a starry sky behind the terminal text">
-        </picture>
-        <figcaption>Northern lights, ported from <a href="https://www.shadertoy.com/view/XtGGRt">Auroras</a> by nimitz, under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>.</figcaption>
-      </figure>
-    </div>
+    <figure class="shot media">
+      <video class="motion" src="img/shader-crt.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-crt-still.webp" aria-label="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow"></video>
+      <img class="still" src="img/shader-crt-still.webp" width="1280" height="723" loading="lazy" alt="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow">
+      <figcaption>An old CRT monitor, ported from Timothy Lottes' public domain <a href="https://www.shadertoy.com/view/MtSfRK">CRT shader</a>.</figcaption>
+    </figure>
+    <figure class="shot media">
+      <video class="motion" src="img/shader-matrix.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-matrix-still.webp" aria-label="Green Matrix code rain falling behind the terminal text, softened as if behind frosted glass"></video>
+      <img class="still" src="img/shader-matrix-still.webp" width="1280" height="723" loading="lazy" alt="Green Matrix code rain falling behind the terminal text, softened as if behind frosted glass">
+      <figcaption>Matrix rain behind frosted glass, built on kitty's own <code>inside-the-matrix</code>.</figcaption>
+    </figure>
+    <figure class="shot media">
+      <video class="motion" src="img/shader-aurora.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-aurora-still.webp" aria-label="Green northern lights moving across a starry sky behind the terminal text"></video>
+      <img class="still" src="img/shader-aurora-still.webp" width="1280" height="723" loading="lazy" alt="Green northern lights moving across a starry sky behind the terminal text">
+      <figcaption>Northern lights, ported from <a href="https://www.shadertoy.com/view/XtGGRt">Auroras</a> by nimitz, under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>.</figcaption>
+    </figure>
   </section>
 
   <section class="feature" aria-labelledby="windows">
