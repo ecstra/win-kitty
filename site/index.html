@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>win-kitty, the kitty terminal for Windows 11</title>
+<meta name="description" content="Run the kitty terminal natively on Windows 11. win-kitty is my unofficial port of kitty, the fast GPU based terminal, with tabs, images, kittens and acrylic. No WSL needed.">
+<link rel="canonical" href="https://ecstra.github.io/win-kitty/">
+<link rel="icon" href="favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:title" content="win-kitty, the kitty terminal for Windows 11">
+<meta property="og:description" content="The kitty terminal, running natively on Windows 11. No WSL, no X server, nothing to set up first.">
+<meta property="og:url" content="https://ecstra.github.io/win-kitty/">
+<meta property="og:image" content="https://ecstra.github.io/win-kitty/header.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "win-kitty",
+  "alternateName": "kitty for Windows",
+  "description": "An unofficial native Windows 11 port of the kitty terminal emulator.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 11",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "downloadUrl": "https://github.com/ecstra/win-kitty/releases/latest",
+  "codeRepository": "https://github.com/ecstra/win-kitty",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<style>
+  /* Windows 11's own surfaces and text colours, and the blue of the win-kitty
+     wordmark, so the page reads as part of the system it runs on */
+  :root {
+    --base: #f3f3f3;
+    --raised: #fbfbfb;
+    --text: #1b1b1b;
+    --text-quiet: #5d5d5d;
+    --line: #e5e5e5;
+    --accent: #0078d6;
+    --accent-text: #005fb8;
+    --on-accent: #ffffff;
+    --fur: #7a4a2a;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-term: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --measure: 66ch;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --base: #202020;
+      --raised: #272727;
+      --text: #ffffff;
+      --text-quiet: #c5c5c5;
+      --line: #383838;
+      --accent: #4cc2ff;
+      --accent-text: #60cdff;
+      --on-accent: #000000;
+      --fur: #c08a5d;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--base);
+    color: var(--text);
+    font: 400 1.0625rem/1.6 var(--font);
+  }
+  ::selection { background: var(--fur); color: #fff; }
+  a { color: var(--accent-text); text-underline-offset: 0.18em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  code, kbd { font-family: var(--font-term); font-size: 0.92em; overflow-wrap: anywhere; }
+
+  .wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
+
+  /* Top bar */
+  .bar { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+  .bar img { display: block; height: 44px; width: auto; }
+  .bar nav { display: flex; gap: 1.5rem; font-size: 0.95rem; }
+  .bar nav a { color: var(--text-quiet); text-decoration: none; }
+  .bar nav a:hover { color: var(--text); text-decoration: underline; }
+
+  /* Hero: the headline as a prompt line, the one place the page moves */
+  .hero { padding-block: clamp(2.5rem, 7vw, 5.5rem) 2.5rem; }
+  .hero h1 {
+    margin: 0;
+    max-width: 18ch;
+    font: 600 clamp(2.4rem, 5.6vw, 4.25rem)/1.06 var(--font-display);
+    letter-spacing: -0.025em;
+  }
+  .cursor {
+    display: inline-block;
+    width: 0.5em;
+    height: 0.95em;
+    margin-left: 0.12em;
+    vertical-align: -0.1em;
+    background: var(--accent);
+    animation: blink 1.06s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+  .lede { max-width: var(--measure); margin: 1.5rem 0 0; font-size: clamp(1.1rem, 1.6vw, 1.3rem); color: var(--text-quiet); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2.25rem; }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.8rem 1.35rem;
+    border-radius: 6px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid transparent;
+  }
+  .button.primary { background: var(--accent); color: var(--on-accent); }
+  .button.primary:hover { filter: brightness(1.08); text-decoration: none; }
+  .button.secondary { background: var(--raised); color: var(--text); border-color: var(--line); }
+  .button.secondary:hover { border-color: var(--text-quiet); text-decoration: none; }
+  .button svg { width: 1.1em; height: 1.1em; }
+  .fine { margin: 1rem 0 0; font-size: 0.9rem; color: var(--text-quiet); max-width: var(--measure); }
+
+  /* The screenshot, set like a Windows 11 window on the desktop */
+  .shot { margin-top: 1rem; margin-bottom: 0; }
+  .shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    box-shadow: 0 32px 64px rgba(0, 0, 0, 0.28), 0 2px 21px rgba(0, 0, 0, 0.22);
+    background: #1e1e1e;
+  }
+  .shot figcaption { margin-top: 0.9rem; font-size: 0.9rem; color: var(--text-quiet); }
+
+  /* Sections: the heading in the left column, the content in the right */
+  section { display: grid; grid-template-columns: 15rem 1fr; gap: 1rem 3rem; padding-block: 4rem; border-top: 1px solid var(--line); }
+  section:first-of-type { margin-top: 5rem; }
+  section h2 { margin: 0; font: 600 1.5rem/1.25 var(--font-display); letter-spacing: -0.01em; }
+  section > div { max-width: var(--measure); }
+  section p { margin: 0 0 1rem; }
+
+  /* What works, laid out the way kitty's own --help lists its options */
+  .options { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.85rem 2rem; }
+  .options dt { font-family: var(--font-term); font-size: 0.95rem; color: var(--accent-text); padding-top: 0.12rem; }
+  .options dd { margin: 0; }
+
+  .steps { margin: 0; padding-left: 1.4rem; }
+  .steps li { margin-bottom: 0.75rem; padding-left: 0.35rem; }
+  .steps li::marker { font-family: var(--font-term); color: var(--accent-text); }
+
+  .plain { margin: 0 0 1rem; padding-left: 1.2rem; }
+  .plain li { margin-bottom: 0.5rem; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; font-size: 0.95rem; color: var(--text-quiet); }
+  footer p { max-width: var(--measure); margin: 0 0 1.25rem; }
+  footer ul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; margin: 0; padding: 0; list-style: none; }
+
+  @media (max-width: 760px) {
+    section { grid-template-columns: 1fr; padding-block: 3rem; }
+    section:first-of-type { margin-top: 3rem; }
+    .options { grid-template-columns: 1fr; gap: 0.2rem; }
+    .options dd { margin-bottom: 0.85rem; }
+    .bar nav { gap: 1rem; }
+    .bar nav .wide { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="wrap bar">
+  <a href="./" aria-label="win-kitty home"><img src="header.png" alt="win-kitty" width="211" height="44"></a>
+  <nav aria-label="Main">
+    <a class="wide" href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Docs</a>
+    <a class="wide" href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-changelog.md">Changelog</a>
+    <a href="https://github.com/ecstra/win-kitty">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <h1>The kitty terminal, running natively on Windows 11<span class="cursor" aria-hidden="true"></span></h1>
+    <p class="lede">win-kitty is my unofficial port of <a href="https://sw.kovidgoyal.net/kitty/">kitty</a>, the fast terminal that draws everything on your graphics card. No WSL, no X server, nothing to set up first.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/ecstra/win-kitty/releases/latest">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zm7.5 0H15v6.5H8.5zM1 8.5h6.5V15H1zm7.5 0H15V15H8.5z"/></svg>
+        Download for Windows 11
+      </a>
+      <a class="button secondary" href="https://github.com/ecstra/win-kitty">Source on GitHub</a>
+    </div>
+    <p class="fine">Free and open source under GPLv3. My releases are not signed yet, so Windows may say the publisher is unknown. Choose More info, then Run anyway.</p>
+  </div>
+
+  <figure class="wrap shot">
+    <img src="https://github.com/user-attachments/assets/cf5382f5-386d-4832-a0e9-f172f1f70252" alt="kitty on Windows 11 with the acrylic background, showing a shell prompt and a file listing" loading="eager">
+    <figcaption>kitty with the acrylic background, the same frosted glass Windows Terminal has.</figcaption>
+  </figure>
+
+  <div class="wrap">
+    <section aria-labelledby="works">
+      <h2 id="works">What works</h2>
+      <div>
+        <dl class="options">
+          <dt>acrylic</dt><dd>The frosted glass background Windows Terminal has, and it stays frosted when the window loses focus.</dd>
+          <dt>shells</dt><dd>pwsh, Windows PowerShell, cmd, and MSYS2 or Cygwin shells like zsh and bash, with shell integration for each.</dd>
+          <dt>images</dt><dd><code>kitten icat</code>, the kitty graphics protocol, and a picture behind your terminal with <code>background_image</code>.</dd>
+          <dt>kittens</dt><dd>icat, hints, unicode_input, diff, themes, choose-files, ask and dnd.</dd>
+          <dt>panels</dt><dd>kitty as a bar on a screen edge, behind your desktop icons, or as a drop-down terminal on a hotkey you pick.</dd>
+          <dt>input lag</dt><dd>Typing feels instant, and kitty draws at your monitor's real refresh rate.</dd>
+          <dt>sessions</dt><dd>Your windows, tabs and scrollback come back after you sign out or restart.</dd>
+          <dt>explorer</dt><dd>Open in kitty when you right click a folder.</dd>
+          <dt>the rest</dt><dd>Tabs, splits, scrollback, ligatures, per monitor scaling, live config reload, remote control with <code>kitty @</code>, and themes that follow Windows' light or dark mode.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section aria-labelledby="install">
+      <h2 id="install">Install</h2>
+      <div>
+        <ol class="steps">
+          <li>Download <code>kitty-setup.exe</code> from the <a href="https://github.com/ecstra/win-kitty/releases/latest">latest release</a>.</li>
+          <li>Run it, and pick Install for me only, which needs no administrator prompt, or Install for all users.</li>
+          <li>Put your config in <code>%USERPROFILE%\.config\kitty\kitty.conf</code>, the same place kitty reads it on Linux.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section aria-labelledby="missing">
+      <h2 id="missing">Not there yet</h2>
+      <div>
+        <ul class="plain">
+          <li>Kittens outside kitty. Run them from a kitty window.</li>
+          <li>Drag and drop with a program running over ssh.</li>
+        </ul>
+        <p>It's still young and it has bugs. The full list is in the <a href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Windows port notes</a>.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <p>kitty is made by <a href="https://github.com/kovidgoyal">Kovid Goyal</a>, and everything that makes it good is his work. The Windows port is mine, and none of it is in upstream kitty, so please report problems on my tracker, not upstream's.</p>
+  <ul>
+    <li><a href="https://github.com/ecstra/win-kitty/issues">Report a problem</a></li>
+    <li><a href="https://github.com/ecstra/win-kitty/blob/master/docs/code-signing-policy.md">Code signing policy</a></li>
+    <li><a href="https://github.com/ecstra/win-kitty/blob/master/LICENSE">GPLv3 licence</a></li>
+    <li><a href="https://sw.kovidgoyal.net/kitty/">kitty's own documentation</a></li>
+  </ul>
+</footer>
+</body>
+</html>
