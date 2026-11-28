@@ -17,7 +17,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0b0706">
+<meta name="theme-color" content="#06080b">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -47,24 +47,24 @@
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
 
-  /* My m3e design system, the dark orange scheme. Surfaces step up by tone
-     alone, from the near black window ground to the panel, the card and the
-     fill, with no borders, shadows or glass. Orange is a fill for the one main
-     action and a tint or glyph colour for what is picked. */
+  /* My m3e design system, the dark blue scheme. The page is one near black
+     ground, and only what needs to stand apart, a card or a row, steps up by
+     tone, with no borders, shadows or glass. Blue is a fill for the one main
+     action and a tint or glyph colour for what is picked. The system's book
+     holds the orange scheme's values only, so these are its roles and tone
+     steps turned to the system's own blue, the vivid blue icon tone. */
   :root {
     color-scheme: dark;
-    --window: #0b0706;
-    --panel: #181310;
-    --card: #251f1c;
-    --muted: #302925;
-    --fg: #faf4f0;
-    --fg-muted: #b5aca8;
-    --primary: #f58d55;
+    --window: #06080b;
+    --card: #1c1f25;
+    --muted: #252930;
+    --fg: #f0f4fa;
+    --fg-muted: #a8adb5;
+    --primary: #7aabfc;
     --on-primary: #0b0b0c;
-    --primary-glyph: #f58d55;
-    --primary-tint: #4a3326;
-    --primary-text: #f58d55;
-    --radius-panel: 30.8px;
+    --primary-glyph: #7aabfc;
+    --primary-tint: #26344a;
+    --primary-text: #7aabfc;
     --radius-card: 22px;
     --radius-inner: 4.4px;
     --radius-small: 8.8px;
@@ -103,7 +103,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* The window: a title bar on the ground, then one floating panel */
+  /* A title bar and the content, both straight on the ground */
   .bar { width: var(--frame); margin-inline: auto; display: flex; align-items: center; justify-content: space-between; padding: 14px clamp(14px, 3vw, 44px); }
   .bar img { height: 44px; width: auto; }
   .bar nav { display: flex; gap: 4.4px; }
@@ -120,12 +120,10 @@
   .bar nav a:hover { background: color-mix(in srgb, var(--fg) 8%, var(--window)); }
   .bar nav a:active { background: color-mix(in srgb, var(--fg) 10%, var(--window)); }
 
-  .panel {
+  .page {
     width: var(--frame);
     margin-inline: auto;
-    padding: clamp(28px, 5vw, 66px) clamp(18px, 5vw, 66px) clamp(40px, 6vw, 88px);
-    background: var(--panel);
-    border-radius: var(--radius-panel);
+    padding: clamp(28px, 5vw, 66px) clamp(18px, 3vw, 44px) clamp(40px, 6vw, 88px);
   }
 
   /* Type: display large for the one hero line, headline large for sections,
@@ -153,7 +151,7 @@
   .fine { max-width: var(--measure); margin-top: 17.6px; color: var(--fg-muted); font-size: 13.2px; line-height: 18.26px; }
 
   /* Buttons: medium pills, the filled one the single main action and the
-     tonal one a tone off the panel. Hover is a state layer that lands at
+     tonal one a tone off the ground. Hover is a state layer that lands at
      once, and a press tightens the corners on the fast spatial spring. */
   .actions { display: flex; flex-wrap: wrap; gap: 13.2px; margin-top: 35.2px; }
   .button {
@@ -176,7 +174,7 @@
   .button.tonal:hover { background: color-mix(in srgb, var(--fg) 8%, var(--card)); }
   .button.tonal:active { background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
 
-  /* Pictures sit at the card corner, flat on the panel */
+  /* Pictures sit at the card corner, flat on the ground */
   figure { margin: 0; }
   .shot img,
   .shot video { width: 100%; border-radius: var(--radius-card); background: var(--card); }
@@ -198,7 +196,7 @@
   .feature .media { margin-top: 30.8px; }
   .feature .media + .media { margin-top: 35.2px; }
 
-  /* Made for Windows 11: short facts as cards a tone off the panel */
+  /* Made for Windows 11: short facts as cards a tone off the ground */
   .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13.2px; margin: 30.8px 0 0; padding: 0; list-style: none; }
   .facts li { padding: 22px; background: var(--card); border-radius: var(--radius-card); }
   .facts strong { display: block; margin-bottom: 4.4px; font-weight: 500; }
@@ -242,10 +240,9 @@
   footer ul { display: flex; flex-wrap: wrap; gap: 8.8px 26.4px; margin: 0; padding: 0; list-style: none; }
   footer a { color: var(--fg); }
 
-  /* A phone: the panel fills the screen edge to edge */
+  /* A phone: the content fills the screen with narrow gutters */
   @media (max-width: 760px) {
     :root { --frame: 100%; }
-    .panel { border-radius: 0; }
     .steps, .facts { grid-template-columns: 1fr; }
     .bar nav .wide { display: none; }
   }
@@ -265,7 +262,7 @@
   </nav>
 </header>
 
-<main class="panel">
+<main class="page">
   <div class="hero">
     <h1>The kitty terminal, running natively on Windows 11</h1>
     <p class="lede">win-kitty is my unofficial port of <a href="https://sw.kovidgoyal.net/kitty/">kitty</a>, the fast terminal that draws everything on your graphics card. Bring your kitty.conf, your shell and your theme. No WSL, no X server, nothing to set up first.</p>
