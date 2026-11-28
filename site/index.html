@@ -73,7 +73,8 @@
     --group-gap: 2.2px;
     --font: "Google Sans Flex", Roboto, "Noto Sans", system-ui, sans-serif;
     --font-term: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
-    --measure: 62ch;
+    /* Descriptions are kept to a sentence or two, so they run the full column */
+    --measure: none;
     --frame: min(1240px, 100% - 2 * clamp(0px, 2vw, 22px));
     /* M3E's fast spatial spring as a curve, for the press of a button */
     --ease-fast-spatial: cubic-bezier(0.42, 1.67, 0.21, 0.9);
@@ -192,7 +193,10 @@
 
   /* A feature: what it does for you in a few lines, then the picture of it */
   .feature { margin-top: clamp(64px, 10vw, 121px); }
-  .feature p { max-width: var(--measure); margin-top: 17.6px; }
+  /* The heading in the bright text, its description a step back in the
+     secondary text, with code names kept bright so they stand out */
+  .feature p { max-width: var(--measure); margin-top: 13.2px; color: var(--fg-muted); }
+  .feature p code { color: var(--fg); }
   .feature .media { margin-top: 30.8px; }
   .feature .media + .media { margin-top: 35.2px; }
 
@@ -225,7 +229,7 @@
   .steps strong { font-weight: 500; font-size: 17.6px; line-height: 25.3px; }
   .steps p { grid-column: 1 / -1; color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
   .steps code { background: var(--muted); }
-  .install > p { max-width: var(--measure); margin-top: 22px; }
+  .install > p { max-width: var(--measure); margin-top: 22px; color: var(--fg-muted); }
 
   /* Not there yet, a card holding the gaps as a grouped list: rows 2 apart on
      the fill, round at the group's outer corners and tight where they meet */
@@ -290,8 +294,7 @@
 
   <section class="feature" aria-labelledby="setup">
     <h2 id="setup">Bring your setup with you</h2>
-    <p>Already use kitty on Linux or a Mac? Copy your kitty.conf across and it works as it is, with your theme, fonts, shortcuts and layouts. kitty reads it from <code>%USERPROFILE%\.config\kitty</code>, so dotfiles you sync between machines land in the right place.</p>
-    <p>Split a tab into as many panes as you like, name your tabs, and save the lot as a session. Sign out or restart and your windows, tabs and scrollback come back.</p>
+    <p>Copy your kitty.conf over from Linux or a Mac into <code>%USERPROFILE%\.config\kitty</code> and it works as it is. Splits, named tabs and saved sessions come along, and come back after a restart.</p>
     <figure class="shot media">
       <img src="img/splits.webp" width="1280" height="723" loading="lazy" alt="kitty split into three panes: a file listing, a git history graph and a running server's log">
     </figure>
@@ -299,7 +302,7 @@
 
   <section class="feature" aria-labelledby="images">
     <h2 id="images">Pictures right in the terminal</h2>
-    <p><code>kitten icat</code> shows a picture where you type, and programs that speak the kitty graphics protocol draw theirs the same way. You can also put a picture behind the text with <code>background_image</code>.</p>
+    <p><code>kitten icat</code> shows a picture right where you type, and anything that speaks the kitty graphics protocol draws its own the same way.</p>
     <figure class="shot media">
       <img src="img/images.webp" width="1280" height="723" loading="lazy" alt="A picture of a snake shown inline in the terminal after running kitten icat snek.png">
     </figure>
@@ -307,7 +310,7 @@
 
   <section class="feature" aria-labelledby="shells">
     <h2 id="shells">Every shell you already use</h2>
-    <p>PowerShell 7, Windows PowerShell, cmd, and zsh or bash from MSYS2, Cygwin or Git Bash, each with shell integration. Full screen programs such as editors and pagers draw the way they should.</p>
+    <p>PowerShell, cmd, and zsh or bash from MSYS2, Cygwin or Git Bash, each with shell integration. Editors and other full screen programs work as they should.</p>
     <figure class="shot media">
       <img src="img/shells.webp" width="1280" height="723" loading="lazy" alt="PowerShell and bash side by side in one kitty tab">
       <figcaption>PowerShell and bash side by side in one tab.</figcaption>
@@ -320,7 +323,7 @@
 
   <section class="feature" aria-labelledby="kittens">
     <h2 id="kittens">kitty's own tools come along</h2>
-    <p><code>kitten diff</code> shows changes side by side with syntax colours. <code>hints</code> picks links and paths with the keyboard, <code>themes</code> previews and switches colour schemes, and <code>dnd</code> drags files in and out of the terminal. <code>unicode_input</code>, <code>choose-files</code> and <code>ask</code> are there as well.</p>
+    <p>Side by side diffs with <code>kitten diff</code>, links picked by keyboard with <code>hints</code>, colour schemes with <code>themes</code>, and files dragged in and out with <code>dnd</code>.</p>
     <figure class="shot media">
       <img src="img/kittens.webp" width="1280" height="723" loading="lazy" alt="kitten diff comparing two versions of a Python file side by side, removed lines tinted red and added lines tinted green">
     </figure>
@@ -328,7 +331,7 @@
 
   <section class="feature" aria-labelledby="dropdown">
     <h2 id="dropdown">A terminal one key away</h2>
-    <p><code>kitten quick-access-terminal</code> drops kitty down from the top of the screen on a hotkey you choose, and hides it again on the next press. kitty can also sit as a bar on any edge of the screen, or behind your desktop icons.</p>
+    <p><code>kitten quick-access-terminal</code> drops kitty down from the top of the screen on a hotkey of your choice, and hides it again on the next press.</p>
     <figure class="shot media">
       <img src="img/dropdown.webp" width="1600" height="533" loading="lazy" alt="A kitty drop-down terminal across the top of the screen showing a git history, with the desktop wallpaper below it">
     </figure>
@@ -336,7 +339,7 @@
 
   <section class="feature" aria-labelledby="looks">
     <h2 id="looks">Make it look like yours</h2>
-    <p>Themes, fonts, background pictures, acrylic glass, and since kitty 0.51 custom shaders, which run on Windows the same as anywhere else. kitty ships a set of shaders, and you can write or port your own, like the three below.</p>
+    <p>Themes, fonts, background pictures, acrylic glass and custom shaders. kitty ships a set of shaders, and you can port your own, like these three.</p>
     <figure class="shot media">
       <video class="motion" src="img/shader-crt.mp4" width="1280" height="724" autoplay muted loop playsinline poster="img/shader-crt-still.webp" aria-label="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow"></video>
       <img class="still" src="img/shader-crt-still.webp" width="1280" height="723" loading="lazy" alt="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow">
