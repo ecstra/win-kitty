@@ -73,8 +73,9 @@
     --group-gap: 2.2px;
     --font: "Google Sans Flex", Roboto, "Noto Sans", system-ui, sans-serif;
     --font-term: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
-    /* Descriptions are kept to a sentence or two, so they run the full column */
-    --measure: none;
+    --measure: 62ch;
+    /* Section descriptions and the footer are a sentence or two, so they take a longer line */
+    --measure-wide: 80ch;
     --frame: min(1240px, 100% - 2 * clamp(0px, 2vw, 22px));
     /* M3E's fast spatial spring as a curve, for the press of a button */
     --ease-fast-spatial: cubic-bezier(0.42, 1.67, 0.21, 0.9);
@@ -195,7 +196,7 @@
   .feature { margin-top: clamp(64px, 10vw, 121px); }
   /* The heading in the bright text, its description a step back in the
      secondary text, with code names kept bright so they stand out */
-  .feature p { max-width: var(--measure); margin-top: 13.2px; color: var(--fg-muted); }
+  .feature p { max-width: var(--measure-wide); margin-top: 13.2px; color: var(--fg-muted); }
   .feature p code { color: var(--fg); }
   .feature .media { margin-top: 30.8px; }
   .feature .media + .media { margin-top: 35.2px; }
@@ -229,20 +230,20 @@
   .steps strong { font-weight: 500; font-size: 17.6px; line-height: 25.3px; }
   .steps p { grid-column: 1 / -1; color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
   .steps code { background: var(--muted); }
-  .install > p { max-width: var(--measure); margin-top: 22px; color: var(--fg-muted); }
+  .install > p { max-width: var(--measure-wide); margin-top: 22px; color: var(--fg-muted); }
 
   /* Not there yet, a card holding the gaps as a grouped list: rows 2 apart on
      the fill, round at the group's outer corners and tight where they meet */
   .missing { margin-top: clamp(48px, 7vw, 77px); padding: clamp(22px, 4vw, 35.2px); background: var(--card); border-radius: var(--radius-card); }
   .missing h2 { font-size: 26.4px; line-height: 35.2px; }
-  .missing p { max-width: var(--measure); margin-top: 13.2px; color: var(--fg-muted); }
+  .missing p { max-width: var(--measure-wide); margin-top: 13.2px; color: var(--fg-muted); }
   .rows { display: flex; flex-direction: column; gap: var(--group-gap); margin: 22px 0 0; padding: 0; list-style: none; }
   .rows li { display: flex; align-items: center; min-height: 61.6px; padding: 13.2px 22px; background: var(--muted); border-radius: var(--radius-inner); }
   .rows li:first-child { border-top-left-radius: var(--radius-card); border-top-right-radius: var(--radius-card); }
   .rows li:last-child { border-bottom-left-radius: var(--radius-card); border-bottom-right-radius: var(--radius-card); }
 
   footer { width: var(--frame); margin-inline: auto; padding: 35.2px clamp(14px, 3vw, 44px) 52.8px; color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
-  footer p { max-width: var(--measure); margin: 0 0 17.6px; }
+  footer p { max-width: var(--measure-wide); margin: 0 0 17.6px; }
   footer ul { display: flex; flex-wrap: wrap; gap: 8.8px 26.4px; margin: 0; padding: 0; list-style: none; }
   footer a { color: var(--fg); }
 
