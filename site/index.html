@@ -203,25 +203,27 @@
   .facts span { color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
   .facts code { background: var(--muted); white-space: nowrap; }
 
-  /* Install, three steps in order, each led by its number in a tinted tile */
+  /* Install, three steps in order, each number in the system's nine sided
+     cookie beside the step's title, primary under the dark ink as a step takes */
   .install { margin-top: clamp(64px, 10vw, 121px); }
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13.2px; margin: 30.8px 0 0; padding: 0; list-style: none; }
-  .steps li { padding: 22px; background: var(--card); border-radius: var(--radius-card); }
+  .steps li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 13.2px 15.4px; align-content: start; padding: 22px; background: var(--card); border-radius: var(--radius-card); }
   .steps .num {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    margin-bottom: 17.6px;
-    border-radius: var(--radius-medium);
-    background: var(--primary-tint);
-    color: var(--primary-glyph);
-    font: 600 17.6px/1 var(--font);
+    width: 52.8px;
+    height: 52.8px;
+    color: var(--on-primary);
+    font: 600 22px/1 var(--font);
+    font-variation-settings: "ROND" 100;
     font-variant-numeric: tabular-nums;
   }
-  .steps strong { display: block; margin-bottom: 4.4px; font-weight: 500; }
-  .steps p { color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
+  .steps .num svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--primary); }
+  .steps .num span { position: relative; }
+  .steps strong { font-weight: 500; font-size: 17.6px; line-height: 25.3px; }
+  .steps p { grid-column: 1 / -1; color: var(--fg-muted); font-size: 15.4px; line-height: 20.9px; }
   .steps code { background: var(--muted); }
   .install > p { max-width: var(--measure); margin-top: 22px; }
 
@@ -252,6 +254,8 @@
 </style>
 </head>
 <body>
+<!-- The nine sided cookie from my design system's HeroShape, drawn once and reused -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><path id="cookie" d="M76.97 0.52Q79.14 1.05 81.08 2.47Q83.03 3.89 84.82 5.83Q86.62 7.78 88.19 9.8Q89.76 11.82 91.18 13.46Q92.6 15.11 94.17 16.16Q95.74 17.2 97.61 17.43Q99.48 17.65 101.65 17.35Q103.82 17.05 106.37 16.46Q108.91 15.86 111.45 15.48Q114 15.11 116.46 15.33Q118.93 15.56 120.88 16.53Q122.82 17.5 124.17 19.3Q125.51 21.09 126.11 23.41Q126.71 25.73 126.86 28.42Q127.01 31.12 126.86 33.66Q126.71 36.2 126.79 38.37Q126.86 40.54 127.38 42.34Q127.91 44.13 129.18 45.48Q130.45 46.82 132.32 48.02Q134.19 49.22 136.51 50.34Q138.83 51.46 141 52.88Q143.17 54.3 144.96 56.03Q146.76 57.75 147.58 59.77Q148.4 61.78 148.33 64.03Q148.25 66.27 147.21 68.44Q146.16 70.61 144.51 72.71Q142.87 74.8 141.15 76.67Q139.43 78.54 138.01 80.26Q136.58 81.98 135.91 83.7Q135.24 85.42 135.31 87.29Q135.39 89.16 136.06 91.26Q136.73 93.35 137.78 95.74Q138.83 98.14 139.58 100.61Q140.32 103.07 140.55 105.54Q140.77 108.01 140.18 110.11Q139.58 112.2 138.08 113.77Q136.58 115.34 134.34 116.39Q132.1 117.44 129.55 117.96Q127.01 118.48 124.47 118.86Q121.92 119.23 119.68 119.68Q117.44 120.13 115.87 120.95Q114.29 121.77 113.1 123.27Q111.9 124.77 111.15 126.79Q110.4 128.81 109.66 131.27Q108.91 133.74 107.86 136.21Q106.81 138.68 105.47 140.7Q104.12 142.72 102.25 143.92Q100.38 145.11 98.21 145.34Q96.04 145.56 93.65 144.96Q91.26 144.36 88.94 143.09Q86.62 141.82 84.45 140.47Q82.28 139.13 80.34 138.01Q78.39 136.88 76.6 136.51Q74.8 136.14 73 136.51Q71.21 136.88 69.26 138.01Q67.32 139.13 65.15 140.47Q62.98 141.82 60.66 143.09Q58.34 144.36 55.95 144.96Q53.56 145.56 51.39 145.34Q49.22 145.11 47.35 143.92Q45.48 142.72 44.13 140.7Q42.79 138.68 41.74 136.21Q40.69 133.74 39.94 131.27Q39.2 128.81 38.45 126.79Q37.7 124.77 36.5 123.27Q35.31 121.77 33.73 120.95Q32.16 120.13 29.92 119.68Q27.68 119.23 25.13 118.86Q22.59 118.48 20.05 117.96Q17.5 117.44 15.26 116.39Q13.02 115.34 11.52 113.77Q10.02 112.2 9.42 110.11Q8.83 108.01 9.05 105.54Q9.28 103.07 10.02 100.61Q10.77 98.14 11.82 95.74Q12.87 93.35 13.54 91.26Q14.21 89.16 14.29 87.29Q14.36 85.42 13.69 83.7Q13.02 81.98 11.59 80.26Q10.17 78.54 8.45 76.67Q6.73 74.8 5.09 72.71Q3.44 70.61 2.39 68.44Q1.35 66.27 1.27 64.03Q1.2 61.78 2.02 59.77Q2.84 57.75 4.64 56.03Q6.43 54.3 8.6 52.88Q10.77 51.46 13.09 50.34Q15.41 49.22 17.28 48.02Q19.15 46.82 20.42 45.48Q21.69 44.13 22.22 42.34Q22.74 40.54 22.81 38.37Q22.89 36.2 22.74 33.66Q22.59 31.12 22.74 28.42Q22.89 25.73 23.49 23.41Q24.09 21.09 25.43 19.3Q26.78 17.5 28.72 16.53Q30.67 15.56 33.14 15.33Q35.6 15.11 38.22 15.48Q40.84 15.86 43.31 16.46Q45.78 17.05 47.95 17.35Q50.12 17.65 51.99 17.43Q53.86 17.2 55.43 16.16Q57 15.11 58.42 13.46Q59.84 11.82 61.41 9.8Q62.98 7.78 64.78 5.83Q66.57 3.89 68.52 2.47Q70.46 1.05 72.63 0.52Q74.8 0 76.97 0.52Z"/></defs></svg>
 <header class="bar">
   <a href="./" aria-label="win-kitty home"><img src="header.png" alt="win-kitty" width="211" height="44"></a>
   <nav aria-label="Main">
@@ -365,9 +369,9 @@
   <section class="install" aria-labelledby="install">
     <h2 id="install">Install</h2>
     <ol class="steps">
-      <li><span class="num" aria-hidden="true">1</span><strong>Download</strong><p>Get <code>kitty-setup.exe</code> from the <a href="https://github.com/ecstra/win-kitty/releases/latest">latest release</a>.</p></li>
-      <li><span class="num" aria-hidden="true">2</span><strong>Run it</strong><p>Pick Install for me only, which needs no administrator prompt, or Install for all users. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></li>
-      <li><span class="num" aria-hidden="true">3</span><strong>Bring your config</strong><p>Put your kitty.conf in <code>%USERPROFILE%\.config\kitty</code>, the same place kitty reads it from on Linux.</p></li>
+      <li><span class="num" aria-hidden="true"><svg viewBox="0 0 149.6 149.6"><use href="#cookie"/></svg><span>1</span></span><strong>Download</strong><p>Get <code>kitty-setup.exe</code> from the <a href="https://github.com/ecstra/win-kitty/releases/latest">latest release</a>.</p></li>
+      <li><span class="num" aria-hidden="true"><svg viewBox="0 0 149.6 149.6"><use href="#cookie"/></svg><span>2</span></span><strong>Run it</strong><p>Pick Install for me only, which needs no administrator prompt, or Install for all users. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></li>
+      <li><span class="num" aria-hidden="true"><svg viewBox="0 0 149.6 149.6"><use href="#cookie"/></svg><span>3</span></span><strong>Bring your config</strong><p>Put your kitty.conf in <code>%USERPROFILE%\.config\kitty</code>, the same place kitty reads it from on Linux.</p></li>
     </ol>
     <p>Want to build it yourself? The <a href="https://github.com/ecstra/win-kitty#readme">README</a> has the steps.</p>
   </section>
