@@ -75,7 +75,7 @@ kitty-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 kitty reads `%USERPROFILE%\.config\kitty\kitty.conf`, the same place it uses on Linux. It does not look in `%APPDATA%`.
 
 1. Make the folder `%USERPROFILE%\.config\kitty`, since the installer does not.
-2. For the setup in the screenshot, copy `kitty.conf` and the `kitty-themes` folder from [example/.config/kitty](example/.config/kitty) into it.
+2. For the theme, font and glass in the animation at the top, copy `kitty.conf` and the `kitty-themes` folder from [example/.config/kitty](example/.config/kitty) into it.
 
 Save the file and kitty picks up the change without a restart. To keep your config somewhere else, set `KITTY_CONFIG_DIRECTORY`.
 
