@@ -1,8 +1,12 @@
 name: Site
 
 # Publishes site/, the one page site at ecstra.github.io/win-kitty, with the
-# logo and the icon copied in from where the repo keeps them. It runs from
-# master, which holds released code only, so the page matches the release.
+# logo and the icon copied in from where the repo keeps them. It runs on the
+# push to master, the one branch the github-pages environment lets deploy, so
+# a release triggered run, whose ref is the tag, would be refused. The page
+# goes live with that push, so a release is published right after it, from an
+# installer built beforehand on the upcoming commit master fast-forwards to,
+# and the page's download link never waits long on the release before it.
 on:
     push:
         branches: [master]
