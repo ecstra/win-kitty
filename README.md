@@ -28,7 +28,7 @@ I built it so I could use kitty as my daily terminal on Windows, and it does tha
 > [!IMPORTANT]
 > None of the Windows work is in upstream kitty. Report problems with this build [here](https://github.com/ecstra/win-kitty/issues), not on the upstream tracker.
 
-<img alt="kitty on Windows" src="https://github.com/user-attachments/assets/cf5382f5-386d-4832-a0e9-f172f1f70252" />
+<img alt="A kitty window on Windows 11 in the Dimmed Monokai theme over a desert wallpaper, showing split panes, a picture drawn with kitten icat, a side by side diff, PowerShell beside bash, and nano" src="site/img/tour.webp" />
 
 ## What works
 

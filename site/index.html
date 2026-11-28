@@ -4,14 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>win-kitty, the kitty terminal for Windows 11</title>
-<meta name="description" content="Run the kitty terminal natively on Windows 11. win-kitty is my unofficial port of kitty, the fast GPU based terminal, with tabs, images, kittens and acrylic. No WSL needed.">
+<meta name="description" content="Run the kitty terminal natively on Windows 11. win-kitty is my unofficial port of kitty, the fast GPU based terminal, with splits, tabs, images in the terminal, kittens, custom shaders and acrylic. No WSL needed.">
 <link rel="canonical" href="https://ecstra.github.io/win-kitty/">
 <link rel="icon" href="favicon.ico">
 <meta property="og:type" content="website">
 <meta property="og:title" content="win-kitty, the kitty terminal for Windows 11">
-<meta property="og:description" content="The kitty terminal, running natively on Windows 11. No WSL, no X server, nothing to set up first.">
+<meta property="og:description" content="The kitty terminal, running natively on Windows 11. Bring your kitty.conf, your shell and your theme. No WSL, no X server, nothing to set up first.">
 <meta property="og:url" content="https://ecstra.github.io/win-kitty/">
-<meta property="og:image" content="https://ecstra.github.io/win-kitty/header.png">
+<meta property="og:image" content="https://ecstra.github.io/win-kitty/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <script type="application/ld+json">
@@ -26,12 +28,14 @@
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "downloadUrl": "https://github.com/ecstra/win-kitty/releases/latest",
   "codeRepository": "https://github.com/ecstra/win-kitty",
+  "screenshot": "https://ecstra.github.io/win-kitty/img/og.jpg",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
 <style>
   /* Windows 11's own surfaces and text colours, and the blue of the win-kitty
-     wordmark, so the page reads as part of the system it runs on */
+     wordmark, so the page reads as part of the system it runs on. The
+     terminal pictures are the loud part, so everything around them stays quiet. */
   :root {
     --base: #f3f3f3;
     --raised: #fbfbfb;
@@ -42,15 +46,16 @@
     --accent-text: #005fb8;
     --on-accent: #ffffff;
     --fur: #7a4a2a;
+    --shadow: 0 24px 56px rgba(0, 0, 0, 0.22), 0 2px 18px rgba(0, 0, 0, 0.16);
     --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-term: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
-    --measure: 66ch;
+    --measure: 62ch;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --base: #202020;
-      --raised: #272727;
+      --raised: #2b2b2b;
       --text: #ffffff;
       --text-quiet: #c5c5c5;
       --line: #383838;
@@ -58,6 +63,7 @@
       --accent-text: #60cdff;
       --on-accent: #000000;
       --fur: #c08a5d;
+      --shadow: 0 24px 56px rgba(0, 0, 0, 0.55), 0 2px 18px rgba(0, 0, 0, 0.4);
     }
   }
 
@@ -74,35 +80,24 @@
   a:hover { text-decoration-thickness: 2px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
   code, kbd { font-family: var(--font-term); font-size: 0.92em; overflow-wrap: anywhere; }
+  img { display: block; max-width: 100%; height: auto; }
 
   .wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
 
   /* Top bar */
   .bar { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
-  .bar img { display: block; height: 44px; width: auto; }
+  .bar img { height: 44px; width: auto; }
   .bar nav { display: flex; gap: 1.5rem; font-size: 0.95rem; }
   .bar nav a { color: var(--text-quiet); text-decoration: none; }
   .bar nav a:hover { color: var(--text); text-decoration: underline; }
 
-  /* Hero: the headline as a prompt line, the one place the page moves */
-  .hero { padding-block: clamp(2.5rem, 7vw, 5.5rem) 2.5rem; }
+  .hero { padding-block: clamp(2.5rem, 7vw, 5rem) 0; }
   .hero h1 {
     margin: 0;
     max-width: 18ch;
     font: 600 clamp(2.4rem, 5.6vw, 4.25rem)/1.06 var(--font-display);
     letter-spacing: -0.025em;
   }
-  .cursor {
-    display: inline-block;
-    width: 0.5em;
-    height: 0.95em;
-    margin-left: 0.12em;
-    vertical-align: -0.1em;
-    background: var(--accent);
-    animation: blink 1.06s steps(1) infinite;
-  }
-  @keyframes blink { 50% { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
   .lede { max-width: var(--measure); margin: 1.5rem 0 0; font-size: clamp(1.1rem, 1.6vw, 1.3rem); color: var(--text-quiet); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2.25rem; }
   .button {
@@ -122,46 +117,51 @@
   .button svg { width: 1.1em; height: 1.1em; }
   .fine { margin: 1rem 0 0; font-size: 0.9rem; color: var(--text-quiet); max-width: var(--measure); }
 
-  /* The screenshot, set like a Windows 11 window on the desktop */
-  .shot { margin-top: 1rem; margin-bottom: 0; }
-  .shot img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 8px;
-    box-shadow: 0 32px 64px rgba(0, 0, 0, 0.28), 0 2px 21px rgba(0, 0, 0, 0.22);
-    background: #1e1e1e;
-  }
-  .shot figcaption { margin-top: 0.9rem; font-size: 0.9rem; color: var(--text-quiet); }
+  /* Every picture is a real kitty window over the desktop, so it gets the
+     soft shadow a Windows 11 window casts */
+  figure { margin: 0; }
+  .shot img { width: 100%; border-radius: 8px; box-shadow: var(--shadow); background: #1e1e1e; }
+  figcaption { margin-top: 0.8rem; font-size: 0.9rem; color: var(--text-quiet); max-width: var(--measure); }
+  .tour { margin-top: clamp(2.5rem, 5vw, 4rem); }
 
-  /* Sections: the heading in the left column, the content in the right */
-  section { display: grid; grid-template-columns: 15rem 1fr; gap: 1rem 3rem; padding-block: 4rem; border-top: 1px solid var(--line); }
-  section:first-of-type { margin-top: 5rem; }
-  section h2 { margin: 0; font: 600 1.5rem/1.25 var(--font-display); letter-spacing: -0.01em; }
-  section > div { max-width: var(--measure); }
-  section p { margin: 0 0 1rem; }
+  /* A feature: what it does for you in a few lines, then the picture of it */
+  .feature { padding-block: clamp(3.5rem, 8vw, 6rem) 0; }
+  .feature h2,
+  .install h2,
+  .missing h2 { margin: 0; max-width: 24ch; font: 600 clamp(1.6rem, 3vw, 2.25rem)/1.15 var(--font-display); letter-spacing: -0.015em; }
+  .feature p,
+  .install p { max-width: var(--measure); margin: 1rem 0 0; }
+  .feature .media { margin-top: 2rem; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 1.5rem; }
+  .looks .lead { grid-column: 1 / -1; }
 
-  /* What works, laid out the way kitty's own --help lists its options */
-  .options { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.85rem 2rem; }
-  .options dt { font-family: var(--font-term); font-size: 0.95rem; color: var(--accent-text); padding-top: 0.12rem; }
-  .options dd { margin: 0; }
+  /* Made for Windows 11: short facts in a grid, no pictures */
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.75rem 2.5rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
+  .facts strong { display: block; font: 600 1.05rem/1.3 var(--font-display); margin-bottom: 0.3rem; }
+  .facts span { color: var(--text-quiet); }
 
-  .steps { margin: 0; padding-left: 1.4rem; }
-  .steps li { margin-bottom: 0.75rem; padding-left: 0.35rem; }
-  .steps li::marker { font-family: var(--font-term); color: var(--accent-text); }
+  /* Install, three steps in order across the page */
+  .install { margin-top: clamp(4rem, 9vw, 7rem); padding-top: clamp(3rem, 6vw, 4.5rem); border-top: 1px solid var(--line); }
+  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
+  .steps li { counter-increment: step; padding: 1.5rem 1.5rem 1.6rem; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
+  .steps li::before { content: counter(step); display: block; margin-bottom: 0.75rem; font: 600 1.6rem/1 var(--font-term); color: var(--accent-text); }
+  .steps strong { display: block; font: 600 1.15rem/1.3 var(--font-display); margin-bottom: 0.4rem; }
+  .steps p { margin: 0; color: var(--text-quiet); font-size: 0.98rem; }
 
-  .plain { margin: 0 0 1rem; padding-left: 1.2rem; }
-  .plain li { margin-bottom: 0.5rem; }
+  /* Not there yet, kept short and plain in a box of its own */
+  .missing { margin-top: clamp(3.5rem, 7vw, 5rem); padding: clamp(1.75rem, 4vw, 2.75rem); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
+  .missing h2 { font-size: clamp(1.4rem, 2.4vw, 1.75rem); }
+  .missing ul { margin: 1.25rem 0 0; padding-left: 1.2rem; }
+  .missing li { margin-bottom: 0.5rem; }
+  .missing p { max-width: var(--measure); margin: 1rem 0 0; color: var(--text-quiet); }
 
-  footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; font-size: 0.95rem; color: var(--text-quiet); }
+  footer { margin-top: clamp(4rem, 9vw, 6rem); border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; font-size: 0.95rem; color: var(--text-quiet); }
   footer p { max-width: var(--measure); margin: 0 0 1.25rem; }
   footer ul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; margin: 0; padding: 0; list-style: none; }
 
   @media (max-width: 760px) {
-    section { grid-template-columns: 1fr; padding-block: 3rem; }
-    section:first-of-type { margin-top: 3rem; }
-    .options { grid-template-columns: 1fr; gap: 0.2rem; }
-    .options dd { margin-bottom: 0.85rem; }
+    .pair, .looks, .steps { grid-template-columns: 1fr; }
     .bar nav { gap: 1rem; }
     .bar nav .wide { display: none; }
   }
@@ -171,16 +171,17 @@
 <header class="wrap bar">
   <a href="./" aria-label="win-kitty home"><img src="header.png" alt="win-kitty" width="211" height="44"></a>
   <nav aria-label="Main">
+    <a class="wide" href="#install">Install</a>
     <a class="wide" href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Docs</a>
     <a class="wide" href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-changelog.md">Changelog</a>
     <a href="https://github.com/ecstra/win-kitty">GitHub</a>
   </nav>
 </header>
 
-<main>
-  <div class="wrap hero">
-    <h1>The kitty terminal, running natively on Windows 11<span class="cursor" aria-hidden="true"></span></h1>
-    <p class="lede">win-kitty is my unofficial port of <a href="https://sw.kovidgoyal.net/kitty/">kitty</a>, the fast terminal that draws everything on your graphics card. No WSL, no X server, nothing to set up first.</p>
+<main class="wrap">
+  <div class="hero">
+    <h1>The kitty terminal, running natively on Windows 11</h1>
+    <p class="lede">win-kitty is my unofficial port of <a href="https://sw.kovidgoyal.net/kitty/">kitty</a>, the fast terminal that draws everything on your graphics card. Bring your kitty.conf, your shell and your theme. No WSL, no X server, nothing to set up first.</p>
     <div class="actions">
       <a class="button primary" href="https://github.com/ecstra/win-kitty/releases/latest">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zm7.5 0H15v6.5H8.5zM1 8.5h6.5V15H1zm7.5 0H15V15H8.5z"/></svg>
@@ -191,51 +192,121 @@
     <p class="fine">Free and open source under GPLv3. My releases are not signed yet, so Windows may say the publisher is unknown. Choose More info, then Run anyway.</p>
   </div>
 
-  <figure class="wrap shot">
-    <img src="https://github.com/user-attachments/assets/cf5382f5-386d-4832-a0e9-f172f1f70252" alt="kitty on Windows 11 with the acrylic background, showing a shell prompt and a file listing" loading="eager">
-    <figcaption>kitty with the acrylic background, the same frosted glass Windows Terminal has.</figcaption>
+  <figure class="shot tour">
+    <picture>
+      <source srcset="img/images.webp" media="(prefers-reduced-motion: reduce)">
+      <img src="img/tour.webp" width="1280" height="723" alt="A kitty window in the Dimmed Monokai theme over a desert wallpaper, showing split panes, a picture of a snake drawn with kitten icat, a side by side diff, PowerShell beside bash, and nano" fetchpriority="high">
+    </picture>
+    <figcaption>One kitty window over the desktop: splits, a picture drawn with kitten icat, a side by side diff, PowerShell beside bash, and nano.</figcaption>
   </figure>
 
-  <div class="wrap">
-    <section aria-labelledby="works">
-      <h2 id="works">What works</h2>
-      <div>
-        <dl class="options">
-          <dt>acrylic</dt><dd>The frosted glass background Windows Terminal has, and it stays frosted when the window loses focus.</dd>
-          <dt>shells</dt><dd>pwsh, Windows PowerShell, cmd, and MSYS2 or Cygwin shells like zsh and bash, with shell integration for each.</dd>
-          <dt>images</dt><dd><code>kitten icat</code>, the kitty graphics protocol, and a picture behind your terminal with <code>background_image</code>.</dd>
-          <dt>kittens</dt><dd>icat, hints, unicode_input, diff, themes, choose-files, ask and dnd.</dd>
-          <dt>panels</dt><dd>kitty as a bar on a screen edge, behind your desktop icons, or as a drop-down terminal on a hotkey you pick.</dd>
-          <dt>input lag</dt><dd>Typing feels instant, and kitty draws at your monitor's real refresh rate.</dd>
-          <dt>sessions</dt><dd>Your windows, tabs and scrollback come back after you sign out or restart.</dd>
-          <dt>explorer</dt><dd>Open in kitty when you right click a folder.</dd>
-          <dt>the rest</dt><dd>Tabs, splits, scrollback, ligatures, per monitor scaling, live config reload, remote control with <code>kitty @</code>, and themes that follow Windows' light or dark mode.</dd>
-        </dl>
-      </div>
-    </section>
+  <section class="feature" aria-labelledby="setup">
+    <h2 id="setup">Bring your setup with you</h2>
+    <p>Already use kitty on Linux or a Mac? Copy your kitty.conf across and it works as it is, with your theme, fonts, shortcuts and layouts. kitty reads it from <code>%USERPROFILE%\.config\kitty</code>, so dotfiles you sync between machines land in the right place.</p>
+    <p>Split a tab into as many panes as you like, name your tabs, and save the lot as a session. Sign out or restart and your windows, tabs and scrollback come back.</p>
+    <figure class="shot media">
+      <img src="img/splits.webp" width="1280" height="723" loading="lazy" alt="kitty split into three panes: a file listing, a git history graph and a running server's log">
+    </figure>
+  </section>
 
-    <section aria-labelledby="install">
-      <h2 id="install">Install</h2>
-      <div>
-        <ol class="steps">
-          <li>Download <code>kitty-setup.exe</code> from the <a href="https://github.com/ecstra/win-kitty/releases/latest">latest release</a>.</li>
-          <li>Run it, and pick Install for me only, which needs no administrator prompt, or Install for all users.</li>
-          <li>Put your config in <code>%USERPROFILE%\.config\kitty\kitty.conf</code>, the same place kitty reads it on Linux.</li>
-        </ol>
-      </div>
-    </section>
+  <section class="feature" aria-labelledby="images">
+    <h2 id="images">Pictures right in the terminal</h2>
+    <p><code>kitten icat</code> shows a picture where you type, and programs that speak the kitty graphics protocol draw theirs the same way. You can also put a picture behind the text with <code>background_image</code>.</p>
+    <figure class="shot media">
+      <img src="img/images.webp" width="1280" height="723" loading="lazy" alt="A picture of a snake shown inline in the terminal after running kitten icat snek.png">
+    </figure>
+  </section>
 
-    <section aria-labelledby="missing">
-      <h2 id="missing">Not there yet</h2>
-      <div>
-        <ul class="plain">
-          <li>Kittens outside kitty. Run them from a kitty window.</li>
-          <li>Drag and drop with a program running over ssh.</li>
-        </ul>
-        <p>It's still young and it has bugs. The full list is in the <a href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Windows port notes</a>.</p>
-      </div>
-    </section>
-  </div>
+  <section class="feature" aria-labelledby="shells">
+    <h2 id="shells">Every shell you already use</h2>
+    <p>PowerShell 7, Windows PowerShell, cmd, and zsh or bash from MSYS2, Cygwin or Git Bash, each with shell integration. Full screen programs such as editors and pagers draw the way they should.</p>
+    <div class="pair media">
+      <figure class="shot">
+        <img src="img/shells.webp" width="1280" height="723" loading="lazy" alt="PowerShell and bash side by side in one kitty tab">
+        <figcaption>PowerShell and bash side by side in one tab.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/editor.webp" width="1280" height="723" loading="lazy" alt="nano editing a Python file with syntax colours and line numbers">
+        <figcaption>nano with syntax colours in a tab of its own.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="feature" aria-labelledby="kittens">
+    <h2 id="kittens">kitty's own tools come along</h2>
+    <p><code>kitten diff</code> shows changes side by side with syntax colours. <code>hints</code> picks links and paths with the keyboard, <code>themes</code> previews and switches colour schemes, and <code>dnd</code> drags files in and out of the terminal. <code>unicode_input</code>, <code>choose-files</code> and <code>ask</code> are there as well.</p>
+    <figure class="shot media">
+      <img src="img/kittens.webp" width="1280" height="723" loading="lazy" alt="kitten diff comparing two versions of a Python file side by side, removed lines tinted red and added lines tinted green">
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="dropdown">
+    <h2 id="dropdown">A terminal one key away</h2>
+    <p><code>kitten quick-access-terminal</code> drops kitty down from the top of the screen on a hotkey you choose, and hides it again on the next press. kitty can also sit as a bar on any edge of the screen, or behind your desktop icons.</p>
+    <figure class="shot media">
+      <img src="img/dropdown.webp" width="1600" height="533" loading="lazy" alt="A kitty drop-down terminal across the top of the screen showing a git history, with the desktop wallpaper below it">
+    </figure>
+  </section>
+
+  <section class="feature" aria-labelledby="looks">
+    <h2 id="looks">Make it look like yours</h2>
+    <p>Themes, fonts, background pictures, acrylic glass, and since kitty 0.51 custom shaders, which run on Windows the same as anywhere else. kitty ships a set of shaders, and you can write or port your own, like the three below.</p>
+    <div class="looks media">
+      <figure class="shot lead">
+        <picture>
+          <source srcset="img/shader-matrix-still.webp" media="(prefers-reduced-motion: reduce)">
+          <img src="img/shader-matrix.webp" width="1280" height="723" loading="lazy" alt="Green Matrix code rain falling behind the terminal text, softened as if behind frosted glass">
+        </picture>
+        <figcaption>Matrix rain behind frosted glass, built on kitty's own <code>inside-the-matrix</code>.</figcaption>
+      </figure>
+      <figure class="shot">
+        <picture>
+          <source srcset="img/shader-crt-still.webp" media="(prefers-reduced-motion: reduce)">
+          <img src="img/shader-crt.webp" width="960" height="543" loading="lazy" alt="The terminal drawn as an old CRT monitor with a curved screen, scanlines and glow">
+        </picture>
+        <figcaption>An old CRT monitor, ported from Timothy Lottes' public domain <a href="https://www.shadertoy.com/view/MtSfRK">CRT shader</a>.</figcaption>
+      </figure>
+      <figure class="shot">
+        <picture>
+          <source srcset="img/shader-aurora-still.webp" media="(prefers-reduced-motion: reduce)">
+          <img src="img/shader-aurora.webp" width="960" height="543" loading="lazy" alt="Green northern lights moving across a starry sky behind the terminal text">
+        </picture>
+        <figcaption>Northern lights, ported from <a href="https://www.shadertoy.com/view/XtGGRt">Auroras</a> by nimitz, under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="feature" aria-labelledby="windows">
+    <h2 id="windows">Made for Windows 11</h2>
+    <ul class="facts">
+      <li><strong>Acrylic glass</strong><span>The frosted background Windows Terminal has, and it stays frosted when the window loses focus.</span></li>
+      <li><strong>Light and dark</strong><span>Your theme can follow Windows when it switches between light and dark mode.</span></li>
+      <li><strong>Open in kitty</strong><span>Right click a folder in File Explorer to open kitty there.</span></li>
+      <li><strong>Sharp on every screen</strong><span>Per monitor scaling, so text stays crisp when you drag a window to another screen.</span></li>
+      <li><strong>Instant typing</strong><span>Keys show up with no lag, and kitty draws at your monitor's real refresh rate.</span></li>
+      <li><strong>Scriptable</strong><span>Drive kitty from scripts and other programs with <code>kitten @</code>.</span></li>
+    </ul>
+  </section>
+
+  <section class="install" aria-labelledby="install">
+    <h2 id="install">Install</h2>
+    <ol class="steps">
+      <li><strong>Download</strong><p>Get <code>kitty-setup.exe</code> from the <a href="https://github.com/ecstra/win-kitty/releases/latest">latest release</a>.</p></li>
+      <li><strong>Run it</strong><p>Pick Install for me only, which needs no administrator prompt, or Install for all users. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></li>
+      <li><strong>Bring your config</strong><p>Put your kitty.conf in <code>%USERPROFILE%\.config\kitty</code>, the same place kitty reads it from on Linux.</p></li>
+    </ol>
+    <p>Want to build it yourself? The <a href="https://github.com/ecstra/win-kitty#readme">README</a> has the steps.</p>
+  </section>
+
+  <section class="missing" aria-labelledby="missing">
+    <h2 id="missing">Not there yet</h2>
+    <p>It's still young and it has bugs. These are the gaps I know of.</p>
+    <ul>
+      <li>Kittens outside kitty. Run them from a kitty window for now.</li>
+      <li>Drag and drop with a program running over ssh.</li>
+    </ul>
+    <p>The full list is in the <a href="https://github.com/ecstra/win-kitty/blob/master/docs/windows-port.md">Windows port notes</a>, and I'd like to hear about anything else on <a href="https://github.com/ecstra/win-kitty/issues">my issue tracker</a>.</p>
+  </section>
 </main>
 
 <footer class="wrap">
