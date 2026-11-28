@@ -1,9 +1,11 @@
 <p align="center">
   <img
     width="700"
-    alt="kitty for Windows"
+    alt="win-kitty, the kitty terminal for Windows"
     src="logo/header.png" />
 </p>
+
+<h3 align="center">The kitty terminal for Windows, running natively on Windows 11</h3>
 
 <p align="center">
   <br>
@@ -16,7 +18,7 @@
 
 ## Overview
 
-[kitty](https://github.com/kovidgoyal/kitty) is a fast terminal that draws everything on your graphics card. This is kitty running natively on Windows 11. No WSL, no X server, nothing to set up first.
+[kitty](https://github.com/kovidgoyal/kitty) is a fast terminal that draws everything on your graphics card. win-kitty is my unofficial port of it, so you can run the kitty terminal on Windows 11 natively. No WSL, no X server, nothing to set up first.
 
 I built it so I could use kitty as my daily terminal on Windows, and it does that for me. It is still young and it has bugs. The things under What works are the ones I use every day, so they get the most testing.
 
