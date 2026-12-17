@@ -1103,6 +1103,12 @@ def refuse_another_machine(request: str, *paths: str) -> None:
             raise ValueError(f'{request} refuses {path!r}, which is on another machine or is a device')
 
 
+def cwd_as_opened(cwd: str) -> str:
+    # What Child does to a cwd before it uses one, so a share hidden behind a
+    # variable, such as %LOGONSERVER%, is seen as the share it becomes
+    return os.path.expandvars(os.path.expanduser(cwd)) if cwd else ''
+
+
 def parse_opts_for_clone(args: list[str], allow_env: bool = False) -> tuple[LaunchCLIOptions, list[str]]:
     unsafe, unsafe_args = parse_launch_args(args)
     default_opts, default_args = parse_launch_args()
@@ -1115,7 +1121,9 @@ def parse_opts_for_clone(args: list[str], allow_env: bool = False) -> tuple[Laun
         default_opts.env = unsafe.env
     # color specs that dont have = will be parsed as a conf file. That is unsafe because of geninclude.
     default_opts.color = [x for x in unsafe.color if '=' in x]
-    refuse_another_machine('A clone or edit request', default_opts.cwd or '', default_opts.logo or '')
+    cwd, logo = default_opts.cwd or '', default_opts.logo or ''
+    # Window.set_logo opens a logo through resolve_custom_file
+    refuse_another_machine('A clone or edit request', cwd, cwd_as_opened(cwd), logo, resolve_custom_file(logo) if logo else '')
     return default_opts, unsafe_args
 
 
@@ -1436,7 +1444,7 @@ class CloneCmd:
         self.bash_version = ''
         self.history = ''
         self.parse_message(msg)
-        refuse_another_machine('A clone request', self.cwd)
+        refuse_another_machine('A clone request', self.cwd, cwd_as_opened(self.cwd))
         self.opts = parse_opts_for_clone(self.args, allow_env=True)[0]
 
     def parse_message(self, msg: str) -> None:

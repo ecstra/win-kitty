@@ -420,6 +420,19 @@ class WindowsFeaturesTest(BaseTest):
                 parse_opts_for_clone(args)
         with self.assertRaises(ValueError):
             CloneCmd(msg(share))
+        # launch() expands variables and ~ before it touches a path, and on
+        # every Windows sign in %LOGONSERVER% is \\<computer name>, so a share
+        # hidden behind a variable is refused as it will be opened
+        with patch.dict(os.environ, {'KITTY_TEST_SHARE': r'\\nohost.invalid'}):
+            for m in (
+                edit(here, r'--cwd=%KITTY_TEST_SHARE%\s', 'x.txt'),
+                edit(here, r'--cwd=$KITTY_TEST_SHARE\s', 'x.txt'),
+                edit(here, r'--logo=$KITTY_TEST_SHARE\s\logo.png', 'x.txt'),
+            ):
+                with self.assertRaises(ValueError, msg=m):
+                    EditCmd(m, False)
+            with self.assertRaises(ValueError):
+                CloneCmd(msg(r'%KITTY_TEST_SHARE%\s'))
         # Paths on this machine still open
         c = EditCmd(edit(here, '--cwd', here, 'x.txt'), True)
         self.ae(c.opts.cwd, here)
