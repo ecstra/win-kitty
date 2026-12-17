@@ -2069,16 +2069,12 @@ apply_window_chrome_state(GLFWwindow *w, WindowChromeState new_state, int width,
 #endif
 }
 
-// The opacity the chrome state carries. On Windows the acrylic tint takes the
-// opacity asked for, and with blur on the discounted one is always 0, so only
-// the one asked for changes the state when set_background_opacity changes it.
+// The opacity the chrome state carries. With blur on the discounted one is
+// always 0, so only the one asked for changes the state when
+// set_background_opacity changes it.
 static float
 chrome_opacity(OSWindow *w) {
-#ifdef _WIN32
-    return effective_os_window_alpha(w) >= 1.f ? 1.f : w->background_opacity.requested;
-#else
-    return effective_os_window_alpha(w);
-#endif
+    return requested_os_window_alpha(w);
 }
 
 void

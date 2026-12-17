@@ -1524,15 +1524,20 @@ PYWRAP1(is_tab_bar_visible) {
 }
 
 
+static void
+set_background_opacity_of(OSWindow *w, float opacity) {
+    w->background_opacity.alpha = platform_bg_alpha(opacity);
+#ifdef _WIN32
+    w->background_opacity.requested = opacity;
+#endif
+}
+
 PYWRAP1(change_background_opacity) {
     id_type os_window_id;
     float opacity;
     PA("Kf", &os_window_id, &opacity);
     WITH_OS_WINDOW(os_window_id)
-    os_window->background_opacity.alpha = platform_bg_alpha(opacity);
-#ifdef _WIN32
-    os_window->background_opacity.requested = opacity;
-#endif
+    set_background_opacity_of(os_window, opacity);
     if (!os_window->redraw_count) os_window->redraw_count++;
     set_os_window_chrome(os_window); // on macOS titlebar opacity can depend on background_opacity
     Py_RETURN_TRUE;
@@ -1544,9 +1549,23 @@ PYWRAP1(background_opacity_of) {
     id_type os_window_id = PyLong_AsUnsignedLongLong(args);
     if (PyErr_Occurred()) return NULL;
     WITH_OS_WINDOW(os_window_id)
-    return PyFloat_FromDouble((double)effective_os_window_alpha(os_window));
+    return PyFloat_FromDouble((double)requested_os_window_alpha(os_window));
     END_WITH_OS_WINDOW
     Py_RETURN_NONE;
+}
+
+// Test only. Changes the background opacity of a zero initialized OS window
+// the way change_background_opacity() does, and returns what
+// background_opacity_of() then reads back.
+PYWRAP1(simulate_background_opacity_change) {
+    float opacity;
+    int supports_transparency = 1;
+    PA("f|p", &opacity, &supports_transparency);
+    RAII_ALLOC(OSWindow, w, calloc(1, sizeof(OSWindow)));
+    if (!w) return PyErr_NoMemory();
+    w->background_opacity.supports_transparency = supports_transparency;
+    set_background_opacity_of(w, opacity);
+    return PyFloat_FromDouble((double)requested_os_window_alpha(w));
 }
 
 PYWRAP1(set_window_padding) {
@@ -2367,6 +2386,7 @@ static PyMethodDef module_methods[] = {
     MW(run_with_activation_token, METH_O),
     MW(change_background_opacity, METH_VARARGS),
     MW(background_opacity_of, METH_O),
+    MW(simulate_background_opacity_change, METH_VARARGS),
     MW(update_window_visibility, METH_VARARGS),
     MW(sync_os_window_title, METH_VARARGS),
     MW(get_os_window_title, METH_VARARGS),

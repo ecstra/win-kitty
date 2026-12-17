@@ -372,3 +372,18 @@ class WindowsFeaturesTest(BaseTest):
         self.ae(args.hotkey, 'ctrl+alt+grave')
         args, _ = parse_panel_args([])
         self.assertIsNone(hotkey_from_spec(args.hotkey))
+
+    def test_opacity_reads_back_what_was_asked_for(self):
+        # set_background_opacity +0.1 and the remote control toggle work from
+        # what background_opacity_of() reads back, so it has to be the opacity
+        # asked for, never the alpha after the acrylic discount, which is 0
+        # with blur on (win-kitty issue 3)
+        from kitty.fast_data_types import simulate_background_opacity_change as change
+
+        for blur in (0, 1):
+            self.set_options({'background_blur': blur})
+            for asked in (0.0, 0.1, 0.7, 0.8, 0.95):
+                self.assertAlmostEqual(change(asked), asked, places=5, msg=f'blur {blur}')
+            self.ae(change(1.0), 1.0)
+        # A window that cannot be transparent is opaque whatever was asked for
+        self.ae(change(0.7, False), 1.0)

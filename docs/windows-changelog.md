@@ -2,6 +2,14 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
+## Next (unreleased)
+
+Based on kitty 0.51.1.
+
+### Fixed
+
+- `set_background_opacity +0.1` and `-0.1` step the opacity up and down again, with blur on or off, instead of setting the same value on every press. `kitten @ set-background-opacity --toggle` toggles back, and `kitten @ ls` reports the opacity you set.
+
 ## 0.51.1-win.1 (2026-12-01)
 
 Based on kitty 0.51.1.

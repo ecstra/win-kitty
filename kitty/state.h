@@ -697,6 +697,18 @@ effective_os_window_alpha(OSWindow *w) {
     return (!w->background_opacity.supports_transparency || w->background_opacity.os_forces_opaque) ? 1.f : w->background_opacity.alpha;
 }
 
+// The opacity asked for, which opacity steps, the remote control toggle and
+// the window chrome read back. On Windows the acrylic tint takes the opacity
+// asked for and kitty's own alpha is discounted, to 0 with blur on.
+static inline float
+requested_os_window_alpha(OSWindow *w) {
+#ifdef _WIN32
+    return effective_os_window_alpha(w) >= 1.f ? 1.f : w->background_opacity.requested;
+#else
+    return effective_os_window_alpha(w);
+#endif
+}
+
 typedef struct GlobalState {
     Options opts;
 
