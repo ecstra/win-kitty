@@ -91,6 +91,7 @@ Open an [issue](https://github.com/ecstra/win-kitty/issues) and say what you did
    ```bash
    pacman -S --needed \
        base-devel \
+       unzip \
        mingw-w64-ucrt-x86_64-gcc \
        mingw-w64-ucrt-x86_64-pkgconf \
        mingw-w64-ucrt-x86_64-python \

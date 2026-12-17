@@ -75,6 +75,7 @@ Known missing, and confirmed so.
 - A background panel behind the desktop icons that lives through a restart of Explorer. Explorer takes the window behind the icons along when it restarts, so kitty closes the panel, and you start it again.
 - Drag and drop with a program behind ssh, such as the dnd kitten run on another machine. Windows' console drops kitty's drag and drop messages from what that program reads, so it never hears of a drop, and a drag it starts is never asked for its data, which leaves the program you drop it on with nothing.
 - Abstract Unix sockets, `listen_on unix:@name`, which Windows does not have. Use a path, such as `unix:kitty.sock`.
+- The kitty shell, the `kitty_shell` action on kitty_mod+escape. Its window opens blank and takes no keys.
 
 kitty.conf options that do nothing or only part of their job on Windows yet.
 
@@ -98,6 +99,7 @@ Deliberate, not missing.
 
 - Kittens refuse to start outside kitty. On Windows a kitten needs kitty's own input and output path, and in another terminal it misbehaves in ways that look like bugs, so it exits with a message. Inside kitty every ported kitten works.
 - The desktop-ui kitten, marked `(Linux only)` in the `kitten` command list. It is a backend for the desktop portals of Linux, which Windows does not have.
+- kitty refuses an edit or clone request, such as `kitten edit-in-kitty` and `clone-in-kitty` send, that names a path starting with two backslashes, such as a share at `\\server\share`, a WSL folder under `\\wsl.localhost` or a device at `\\.\COM1`, also when a variable such as `%LOGONSERVER%` stands for it. Any program in a window can send these requests, and kitty touching such a path would have Windows sign in there with your login hash. Files on a mapped network drive, such as `Z:`, open as before.
 
 Not tested, so treat as unknown rather than working.
 
@@ -221,7 +223,7 @@ kitty opens files to edit in Notepad.
 
 ## Shells
 
-Windows console programs get a pseudoconsole, which is how a Windows terminal normally talks to a shell. kitty ships Microsoft's standalone ConPTY for it, the one Windows Terminal uses, which passes a program's escapes through untouched, so images from Windows programs such as Neovim reach kitty. If its two files are missing beside `kitty.exe`, kitty falls back to the ConPTY inside Windows, which drops those images.
+Windows console programs get a pseudoconsole, which is how a Windows terminal normally talks to a shell. kitty ships Microsoft's standalone ConPTY for it, the one Windows Terminal uses, which passes a program's escapes through untouched, so images from Windows programs such as Neovim reach kitty. If its two files are missing beside `kitty.exe`, or cannot start, kitty falls back to the ConPTY inside Windows, which drops those images.
 
 MSYS2 and Cygwin shells are detected from their own directory and started through the pty bridge instead, so they run on a genuine Cygwin pty. This is what stops the cursor bouncing and the flicker you otherwise get from conhost redrawing on its own cadence. kitty also copies its terminfo entry into the MSYS2 tree the first time, because the MSYS2 runtime only turns on console support for native Windows programs when it can find the terminfo for `$TERM`.
 
