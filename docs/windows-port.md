@@ -1,6 +1,6 @@
 # kitty on Windows
 
-This is a native Windows build of kitty. It runs on Windows directly, with no WSL, no X server, and no Cygwin layer under the terminal itself. Windows console programs run through the pseudoconsole API (ConPTY). MSYS2 and Cygwin shells run on a real Cygwin pty instead, which keeps conhost out of the way. Everything is drawn with OpenGL, the same rendering path kitty uses on every other platform.
+This is a native Windows build of kitty. It runs on Windows directly, with no WSL, no X server, and no Cygwin layer under the terminal itself. Windows console programs run through the pseudoconsole API (ConPTY), on Microsoft's standalone ConPTY that kitty ships, the same one Windows Terminal uses. MSYS2 and Cygwin shells run on a real Cygwin pty instead, which keeps conhost out of the way. Everything is drawn with OpenGL, the same rendering path kitty uses on every other platform.
 
 For how the pieces work, read [windows-internals.md](windows-internals.md). For why they are built that way, read [decisions.md](decisions.md).
 
@@ -75,6 +75,7 @@ Known missing, and confirmed so.
 - A background panel behind the desktop icons that lives through a restart of Explorer. Explorer takes the window behind the icons along when it restarts, so kitty closes the panel, and you start it again.
 - Drag and drop with a program behind ssh, such as the dnd kitten run on another machine. Windows' console drops kitty's drag and drop messages from what that program reads, so it never hears of a drop, and a drag it starts is never asked for its data, which leaves the program you drop it on with nothing.
 - Abstract Unix sockets, `listen_on unix:@name`, which Windows does not have. Use a path, such as `unix:kitty.sock`.
+- The kitty shell, the `kitty_shell` action on kitty_mod+escape. Its window opens blank and takes no keys.
 
 kitty.conf options that do nothing or only part of their job on Windows yet.
 
@@ -98,6 +99,7 @@ Deliberate, not missing.
 
 - Kittens refuse to start outside kitty. On Windows a kitten needs kitty's own input and output path, and in another terminal it misbehaves in ways that look like bugs, so it exits with a message. Inside kitty every ported kitten works.
 - The desktop-ui kitten, marked `(Linux only)` in the `kitten` command list. It is a backend for the desktop portals of Linux, which Windows does not have.
+- kitty refuses an edit or clone request, such as `kitten edit-in-kitty` and `clone-in-kitty` send, that names a path starting with two backslashes, such as a share at `\\server\share`, a WSL folder under `\\wsl.localhost` or a device at `\\.\COM1`, also when a variable such as `%LOGONSERVER%` stands for it. Any program in a window can send these requests, and kitty touching such a path would have Windows sign in there with your login hash. Files on a mapped network drive, such as `Z:`, open as before.
 
 Not tested, so treat as unknown rather than working.
 
@@ -221,7 +223,7 @@ kitty opens files to edit in Notepad.
 
 ## Shells
 
-Windows console programs get a pseudoconsole, which is how a Windows terminal normally talks to a shell.
+Windows console programs get a pseudoconsole, which is how a Windows terminal normally talks to a shell. kitty ships Microsoft's standalone ConPTY for it, the one Windows Terminal uses, which passes a program's escapes through untouched, so images from Windows programs such as Neovim reach kitty. If its two files are missing beside `kitty.exe`, or cannot start, kitty falls back to the ConPTY inside Windows, which drops those images.
 
 MSYS2 and Cygwin shells are detected from their own directory and started through the pty bridge instead, so they run on a genuine Cygwin pty. This is what stops the cursor bouncing and the flicker you otherwise get from conhost redrawing on its own cadence. kitty also copies its terminfo entry into the MSYS2 tree the first time, because the MSYS2 runtime only turns on console support for native Windows programs when it can find the terminfo for `$TERM`.
 
@@ -231,7 +233,7 @@ To turn the bridge off and use a pseudoconsole for these shells too, set `KITTY_
 
 Things here that exist only because the platform needed them. The internals doc explains each one.
 
-- ConPTY spawning: Windows console programs run on a pseudoconsole, created at the real window size.
+- ConPTY spawning: Windows console programs run on a pseudoconsole, created at the real window size, from Microsoft's standalone ConPTY, `conpty.dll` and `OpenConsole.exe`, shipped beside `kitty.exe`.
 - The Cygwin pty bridge: MSYS2 and Cygwin shells run on a genuine Cygwin pty, which is what removes the cursor bouncing and flicker conhost causes. `KITTY_NO_CYGWIN_PTY=1` turns it off.
 - terminfo installed into the MSYS2 tree, so native Windows programs run from those shells get keyboard input and the right size.
 - A title bar drawn by kitty, with caption buttons, matching the terminal background.
@@ -267,6 +269,8 @@ PATH="/c/msys64/ucrt64/bin:$PATH" PYTHONUTF8=1 /c/msys64/ucrt64/bin/python.exe s
 Putting the ucrt64 bin directory first matters. The compiler loads its own DLLs through PATH, and without it the build fails while working out the target architecture.
 
 The build also compiles kitty's Slang shaders to GLSL and checks them, so it needs `glslangValidator` on PATH, from the `mingw-w64-ucrt-x86_64-glslang` package, and `slangc` at the version `bypy/sources.json` names, found through the `SLANGC` variable or PATH. An older `slangc`, such as the one in the Vulkan SDK, writes GLSL the check rejects. The README shows how to fetch the right one.
+
+Run `./packaging/windows/fetch-conpty.sh` once to put Microsoft's standalone ConPTY beside the launcher, where kitty looks for it. It needs `unzip`. A build without it runs programs on the ConPTY inside Windows, and the tests that need the standalone one skip.
 
 The build emits `.so` names and Windows imports `.pyd`, so copy both extensions afterwards. A stale `.pyd` is imported silently in preference to the `.so` you just built, which is a good way to test a binary that has none of your changes in it.
 

@@ -115,6 +115,13 @@ cp "$SLANG_BIN/slangc.exe" "$SLANG_BIN/slang-compiler.dll" "$LAUNCHER/"
 mkdir -p "$DIST/licenses/slang"
 cp -r "$SLANG_BIN/../LICENSE" "$SLANG_BIN/../LICENSES" "$DIST/licenses/slang/"
 
+echo "==> bundling the standalone ConPTY"
+# Console programs run on it when it sits beside the launcher, since the ConPTY
+# inside Windows drops the escapes it does not know, kitty's graphics among them
+"$ROOT/packaging/windows/fetch-conpty.sh" "$LAUNCHER"
+mkdir -p "$DIST/licenses/conpty"
+cp "$ROOT/packaging/windows/conpty-LICENSE" "$DIST/licenses/conpty/LICENSE"
+
 echo "==> smoke test (clean PATH)"
 SMOKE_PATH="/c/Windows/System32:/c/Windows"
 if PATH="$SMOKE_PATH" "$LAUNCHER/kitten.exe" --version >/dev/null 2>&1; then

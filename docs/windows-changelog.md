@@ -2,6 +2,20 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
+## 0.51.1-win.2 (2026-12-17)
+
+Based on kitty 0.51.1.
+
+### Fixed
+
+- `set_background_opacity +0.1` and `-0.1` step the opacity up and down again, with blur on or off, instead of setting the same value on every press. `kitten @ set-background-opacity --toggle` toggles back, and `kitten @ ls` reports the opacity you set.
+- Images from Windows programs such as Neovim with snacks.image show up, instead of empty boxes. kitty now ships Microsoft's standalone ConPTY, the one Windows Terminal uses, which passes them through where the ConPTY inside Windows dropped them.
+- A program can no longer make kitty send your Windows login hash to another machine by asking it to edit a file or clone a window in a folder on a network share, even one hidden behind a variable. Such requests are refused, as are ones that name a device.
+
+### Changed
+
+- Building from source needs `unzip`, for Microsoft's standalone ConPTY, which the installer build fetches itself and `./packaging/windows/fetch-conpty.sh` puts beside a plain build.
+
 ## 0.51.1-win.1 (2026-12-01)
 
 Based on kitty 0.51.1.

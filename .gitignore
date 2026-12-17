@@ -23,6 +23,10 @@
 !/kitty/launcher/kitty.rc
 !/kitty/launcher/kitten.rc
 !/kitty/launcher/kitty.ico
+# Microsoft's standalone ConPTY, which packaging/windows/fetch-conpty.sh puts
+# beside the launcher
+/kitty/launcher/conpty.dll
+/kitty/launcher/OpenConsole.exe
 /*.dSYM/
 __pycache__/
 /glfw/wayland-*-client-protocol.[ch]

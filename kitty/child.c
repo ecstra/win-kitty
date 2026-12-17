@@ -324,13 +324,51 @@ static PFN_CreatePseudoConsole pCreatePseudoConsole;
 static PFN_ResizePseudoConsole pResizePseudoConsole;
 static PFN_ClosePseudoConsole  pClosePseudoConsole;
 
-static bool
-load_conpty(void) {
-    if (pCreatePseudoConsole) return true;
+// Microsoft's standalone ConPTY, conpty.dll with the OpenConsole.exe it starts,
+// passes the escapes it does not know through to kitty, kitty's graphics
+// protocol among them, where the ConPTY inside Windows renders a screen of its
+// own and drops them. It is used only when both files sit beside kitty.exe,
+// since a conpty.dll with no OpenConsole.exe of its own version crashes the
+// program it hosts.
+static HMODULE
+load_standalone_conpty(void) {
+    wchar_t path[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(NULL, path, arraysz(path));
+    if (!n || n >= arraysz(path)) return NULL;
+    wchar_t *name = wcsrchr(path, L'\\');
+    if (!name || (size_t)(name + 1 - path) + 16 > arraysz(path)) return NULL;
+    wcscpy(name + 1, L"OpenConsole.exe");
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return NULL;
+    wcscpy(name + 1, L"conpty.dll");
+    return LoadLibraryExW(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+}
+
+static bool conpty_is_standalone;
+
+static void
+load_builtin_conpty(void) {
     HMODULE k = GetModuleHandleW(L"kernel32.dll");
     pCreatePseudoConsole = (PFN_CreatePseudoConsole)(void*)GetProcAddress(k, "CreatePseudoConsole");
     pResizePseudoConsole = (PFN_ResizePseudoConsole)(void*)GetProcAddress(k, "ResizePseudoConsole");
     pClosePseudoConsole  = (PFN_ClosePseudoConsole)(void*)GetProcAddress(k, "ClosePseudoConsole");
+    conpty_is_standalone = false;
+}
+
+static bool
+load_conpty(void) {
+    if (pCreatePseudoConsole) return true;
+    HMODULE m = load_standalone_conpty();
+    if (m) {
+        pCreatePseudoConsole = (PFN_CreatePseudoConsole)(void*)GetProcAddress(m, "ConptyCreatePseudoConsole");
+        pResizePseudoConsole = (PFN_ResizePseudoConsole)(void*)GetProcAddress(m, "ConptyResizePseudoConsole");
+        pClosePseudoConsole  = (PFN_ClosePseudoConsole)(void*)GetProcAddress(m, "ConptyClosePseudoConsole");
+        if (pCreatePseudoConsole && pResizePseudoConsole && pClosePseudoConsole) {
+            conpty_is_standalone = true;
+            return true;
+        }
+        FreeLibrary(m);
+    }
+    load_builtin_conpty();
     return pCreatePseudoConsole != NULL;
 }
 
@@ -469,6 +507,18 @@ open_pty(PyObject *self UNUSED, PyObject *args) {
         // With it, conhost asks kitty where the cursor is and starts there.
         const DWORD PSEUDOCONSOLE_INHERIT_CURSOR_FLAG = 0x1;
         HRESULT hr = pCreatePseudoConsole(size, in_read, out_write, PSEUDOCONSOLE_INHERIT_CURSOR_FLAG, &hpc);
+        if (FAILED(hr) && conpty_is_standalone) {
+            // The standalone ConPTY cannot start here, its OpenConsole.exe
+            // blocked or too new for this Windows. With none of its pseudo
+            // consoles open, the one inside Windows takes over for good, so
+            // every console is resized and closed by the ConPTY that made it.
+            bool standalone_in_use = false;
+            for (int i = 0; i < MAX_PTYS; i++) if (ptys[i].in_use && ptys[i].hpc) standalone_in_use = true;
+            if (!standalone_in_use) {
+                load_builtin_conpty();
+                hr = pCreatePseudoConsole(size, in_read, out_write, PSEUDOCONSOLE_INHERIT_CURSOR_FLAG, &hpc);
+            }
+        }
         CloseHandle(in_read); CloseHandle(out_write);  /* owned by the console now */
         if (FAILED(hr)) {
             CloseHandle(in_write); CloseHandle(out_read);

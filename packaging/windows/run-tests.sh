@@ -13,6 +13,10 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
+# The test workers run under the kitty.exe that kitty_exe() finds on PATH
+# first, so an installed kitty ahead of this checkout would run its own code
+# and miss the checkout's tests.
+export PATH="$ROOT/kitty/launcher:$PATH"
 
 PY="${PY:-python}"
 # A hang would otherwise sit there until the job limit. The suite takes well

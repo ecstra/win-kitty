@@ -964,6 +964,8 @@ def change_background_opacity(os_window_id: int, opacity: float) -> bool:
 def background_opacity_of(os_window_id: int) -> Optional[float]:
     pass
 
+def simulate_background_opacity_change(opacity: float, supports_transparency: bool = True) -> float: ...
+
 def read_command_response(fd: int, timeout: float, list: List[bytes]) -> None:
     pass
 

@@ -372,3 +372,99 @@ class WindowsFeaturesTest(BaseTest):
         self.ae(args.hotkey, 'ctrl+alt+grave')
         args, _ = parse_panel_args([])
         self.assertIsNone(hotkey_from_spec(args.hotkey))
+
+    def test_opacity_reads_back_what_was_asked_for(self):
+        # set_background_opacity +0.1 and the remote control toggle work from
+        # what background_opacity_of() reads back, so it has to be the opacity
+        # asked for, never the alpha after the acrylic discount, which is 0
+        # with blur on (win-kitty issue 3)
+        from kitty.fast_data_types import simulate_background_opacity_change as change
+
+        for blur in (0, 1):
+            self.set_options({'background_blur': blur})
+            for asked in (0.0, 0.1, 0.7, 0.8, 0.95):
+                self.assertAlmostEqual(change(asked), asked, places=5, msg=f'blur {blur}')
+            self.ae(change(1.0), 1.0)
+        # A window that cannot be transparent is opaque whatever was asked for
+        self.ae(change(0.7, False), 1.0)
+
+    def test_edit_and_clone_requests_refuse_other_machines(self):
+        # A program in a window sends these as escape codes, which the
+        # standalone ConPTY and the MSYS2 bridge pass through, and kitty
+        # touching a path on another machine has Windows sign in to it with
+        # the user's login hash
+        from base64 import standard_b64encode
+
+        from kitty.launch import CloneCmd, EditCmd, parse_opts_for_clone
+
+        def msg(cwd: str, *args: str) -> str:
+            fields = [('cwd', cwd), *(('a', a) for a in args)]
+            return ','.join(f'{k}={standard_b64encode(v.encode()).decode()}' for k, v in fields)
+
+        def edit(cwd: str, *args: str) -> str:
+            return msg(cwd, *args) + ',file_inode=1:2:3'
+
+        share = r'\\nohost.invalid\share'
+        here = tempfile.gettempdir()
+        for m in (
+            edit(share, 'x.txt'),
+            edit(here, share + r'\x.txt'),
+            edit(here, '--cwd', share, 'x.txt'),
+            edit(here, '--logo', share + r'\logo.png', 'x.txt'),
+            edit(here, r'\\.\COM1'),
+        ):
+            with self.assertRaises(ValueError, msg=m):
+                EditCmd(m, False)
+        for args in (['--cwd', share], ['--logo', share + r'\logo.png']):
+            with self.assertRaises(ValueError, msg=str(args)):
+                parse_opts_for_clone(args)
+        with self.assertRaises(ValueError):
+            CloneCmd(msg(share))
+        # launch() expands variables and ~ before it touches a path, and on
+        # every Windows sign in %LOGONSERVER% is \\<computer name>, so a share
+        # hidden behind a variable is refused as it will be opened
+        with patch.dict(os.environ, {'KITTY_TEST_SHARE': r'\\nohost.invalid'}):
+            for m in (
+                edit(here, r'--cwd=%KITTY_TEST_SHARE%\s', 'x.txt'),
+                edit(here, r'--cwd=$KITTY_TEST_SHARE\s', 'x.txt'),
+                edit(here, r'--logo=$KITTY_TEST_SHARE\s\logo.png', 'x.txt'),
+            ):
+                with self.assertRaises(ValueError, msg=m):
+                    EditCmd(m, False)
+            with self.assertRaises(ValueError):
+                CloneCmd(msg(r'%KITTY_TEST_SHARE%\s'))
+        # Paths on this machine still open
+        c = EditCmd(edit(here, '--cwd', here, 'x.txt'), True)
+        self.ae(c.opts.cwd, here)
+        self.ae(CloneCmd(msg(here, '--cwd', here)).cwd, here)
+
+    def test_native_programs_keep_their_graphics_escapes(self):
+        # The ConPTY inside Windows renders a screen of its own and drops the
+        # escapes it does not know, kitty's graphics protocol among them, so a
+        # native nvim drew empty image boxes (win-kitty issue 4). kitty starts
+        # programs on Microsoft's standalone ConPTY, which passes them through.
+        from kitty import fast_data_types
+
+        launcher = os.path.dirname(kitty_exe())
+        for name in ('conpty.dll', 'OpenConsole.exe'):
+            if not os.path.exists(os.path.join(launcher, name)):
+                self.skipTest(f'{name} is not beside kitty.exe, packaging/windows/fetch-conpty.sh puts it there')
+        image = b'\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\'
+        # cmd, a console program as nvim is, echoes the escape as it is
+        cmd = os.environ.get('COMSPEC') or 'cmd.exe'
+        read_fd, write_fd, pty_id = fast_data_types.open_pty(80, 24)
+        env = tuple(f'{k}={v}' for k, v in os.environ.items())
+        fast_data_types.spawn(pty_id, cmd, os.getcwd(), (cmd, '/d', '/c', f'echo {image.decode()} done'), env)
+        out = b''
+        while b'done' not in out:
+            data = os.read(read_fd, 4096)
+            if not data:
+                break
+            # The pseudo console asks the terminal where its cursor is and what
+            # it is before it lets the program's output through
+            if b'\x1b[6n' in data:
+                os.write(write_fd, b'\x1b[1;1R')
+            if b'\x1b[c' in data:
+                os.write(write_fd, b'\x1b[?62;c')
+            out += data
+        self.assertIn(image, out)

@@ -45,6 +45,7 @@ jobs:
                   # make-dist.sh bundles into the install tree.
                   install: >-
                       base-devel
+                      unzip
                       mingw-w64-ucrt-x86_64-gcc
                       mingw-w64-ucrt-x86_64-pkgconf
                       mingw-w64-ucrt-x86_64-python
@@ -110,6 +111,11 @@ jobs:
                   tar -xzf /tmp/slang.tar.gz -C /tmp/slang
                   test -x /tmp/slang/bin/slangc.exe
                   echo "SLANGC=$(cygpath -m /tmp/slang/bin/slangc.exe)" >> "$GITHUB_ENV"
+
+            - name: Fetch the standalone ConPTY
+              # kitty runs console programs on Microsoft's standalone ConPTY when
+              # it sits beside kitty.exe, and the tests check what passes through it
+              run: ./packaging/windows/fetch-conpty.sh
 
             - name: Build
               run: |

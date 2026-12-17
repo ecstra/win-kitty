@@ -1524,15 +1524,20 @@ PYWRAP1(is_tab_bar_visible) {
 }
 
 
+static void
+set_background_opacity_of(OSWindow *w, float opacity) {
+    w->background_opacity.alpha = platform_bg_alpha(opacity);
+#ifdef _WIN32
+    w->background_opacity.requested = opacity;
+#endif
+}
+
 PYWRAP1(change_background_opacity) {
     id_type os_window_id;
     float opacity;
     PA("Kf", &os_window_id, &opacity);
     WITH_OS_WINDOW(os_window_id)
-    os_window->background_opacity.alpha = platform_bg_alpha(opacity);
-#ifdef _WIN32
-    os_window->background_opacity.requested = opacity;
-#endif
+    set_background_opacity_of(os_window, opacity);
     if (!os_window->redraw_count) os_window->redraw_count++;
     set_os_window_chrome(os_window); // on macOS titlebar opacity can depend on background_opacity
     Py_RETURN_TRUE;
@@ -1544,9 +1549,39 @@ PYWRAP1(background_opacity_of) {
     id_type os_window_id = PyLong_AsUnsignedLongLong(args);
     if (PyErr_Occurred()) return NULL;
     WITH_OS_WINDOW(os_window_id)
-    return PyFloat_FromDouble((double)effective_os_window_alpha(os_window));
+    return PyFloat_FromDouble((double)requested_os_window_alpha(os_window));
     END_WITH_OS_WINDOW
     Py_RETURN_NONE;
+}
+
+// Test only. Adds a zero initialized OS window with no GL context for the
+// call, changes its background opacity through change_background_opacity()
+// and returns what background_opacity_of() reads back, the two functions
+// set_background_opacity uses, then takes the window away again.
+PYWRAP1(simulate_background_opacity_change) {
+    float opacity;
+    int supports_transparency = 1;
+    PA("f|p", &opacity, &supports_transparency);
+    id_type id;
+    {
+        WITH_OS_WINDOW_REFS
+        ensure_space_for(&global_state, os_windows, OSWindow, global_state.num_os_windows + 1, capacity, 1, true);
+        OSWindow *w = global_state.os_windows + global_state.num_os_windows++;
+        zero_at_ptr(w);
+        id = w->id = ++global_state.os_window_id_counter;
+        w->background_opacity.supports_transparency = supports_transparency;
+        END_WITH_OS_WINDOW_REFS
+    }
+    RAII_PyObject(change_args, Py_BuildValue("Kf", (unsigned long long)id, (double)opacity));
+    RAII_PyObject(window_id, PyLong_FromUnsignedLongLong(id));
+    PyObject *ans = NULL;
+    if (change_args && window_id) {
+        RAII_PyObject(changed, pychange_background_opacity(NULL, change_args));
+        if (changed) ans = pybackground_opacity_of(NULL, window_id);
+    }
+    // The window added above is the last one, and the two calls add none
+    global_state.num_os_windows--;
+    return ans;
 }
 
 PYWRAP1(set_window_padding) {
@@ -2367,6 +2402,7 @@ static PyMethodDef module_methods[] = {
     MW(run_with_activation_token, METH_O),
     MW(change_background_opacity, METH_VARARGS),
     MW(background_opacity_of, METH_O),
+    MW(simulate_background_opacity_change, METH_VARARGS),
     MW(update_window_visibility, METH_VARARGS),
     MW(sync_os_window_title, METH_VARARGS),
     MW(get_os_window_title, METH_VARARGS),
