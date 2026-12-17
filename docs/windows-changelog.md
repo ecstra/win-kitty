@@ -2,7 +2,7 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
-## Next (unreleased)
+## 0.51.1-win.2 (2026-12-17)
 
 Based on kitty 0.51.1.
 
