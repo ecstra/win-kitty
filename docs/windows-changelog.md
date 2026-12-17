@@ -9,6 +9,7 @@ Based on kitty 0.51.1.
 ### Fixed
 
 - `set_background_opacity +0.1` and `-0.1` step the opacity up and down again, with blur on or off, instead of setting the same value on every press. `kitten @ set-background-opacity --toggle` toggles back, and `kitten @ ls` reports the opacity you set.
+- Images from Windows programs such as Neovim with snacks.image show up, instead of empty boxes. kitty now ships Microsoft's standalone ConPTY, the one Windows Terminal uses, which passes them through where the ConPTY inside Windows dropped them.
 
 ## 0.51.1-win.1 (2026-12-01)
 

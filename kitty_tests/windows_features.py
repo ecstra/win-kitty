@@ -387,3 +387,34 @@ class WindowsFeaturesTest(BaseTest):
             self.ae(change(1.0), 1.0)
         # A window that cannot be transparent is opaque whatever was asked for
         self.ae(change(0.7, False), 1.0)
+
+    def test_native_programs_keep_their_graphics_escapes(self):
+        # The ConPTY inside Windows renders a screen of its own and drops the
+        # escapes it does not know, kitty's graphics protocol among them, so a
+        # native nvim drew empty image boxes (win-kitty issue 4). kitty starts
+        # programs on Microsoft's standalone ConPTY, which passes them through.
+        from kitty import fast_data_types
+
+        launcher = os.path.dirname(kitty_exe())
+        for name in ('conpty.dll', 'OpenConsole.exe'):
+            if not os.path.exists(os.path.join(launcher, name)):
+                self.skipTest(f'{name} is not beside kitty.exe, packaging/windows/fetch-conpty.sh puts it there')
+        image = b'\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\'
+        # cmd, a console program as nvim is, echoes the escape as it is
+        cmd = os.environ.get('COMSPEC') or 'cmd.exe'
+        read_fd, write_fd, pty_id = fast_data_types.open_pty(80, 24)
+        env = tuple(f'{k}={v}' for k, v in os.environ.items())
+        fast_data_types.spawn(pty_id, cmd, os.getcwd(), (cmd, '/d', '/c', f'echo {image.decode()} done'), env)
+        out = b''
+        while b'done' not in out:
+            data = os.read(read_fd, 4096)
+            if not data:
+                break
+            # The pseudo console asks the terminal where its cursor is and what
+            # it is before it lets the program's output through
+            if b'\x1b[6n' in data:
+                os.write(write_fd, b'\x1b[1;1R')
+            if b'\x1b[c' in data:
+                os.write(write_fd, b'\x1b[?62;c')
+            out += data
+        self.assertIn(image, out)

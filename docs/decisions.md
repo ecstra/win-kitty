@@ -169,6 +169,10 @@ Windows has no foreground process group, so something has to stand in for it. Wa
 
 Windows asks before a sign out, and any program can still cancel then, so a save at the asking would have to be thrown away again, the path Linux takes. Microsoft's docs ask for cleanup at WM_ENDSESSION instead, once the end is certain, and kitty saves there. The save has to finish before kitty returns from that message, since Windows may end it the moment it does.
 
+## Programs run on Microsoft's standalone ConPTY
+
+The ConPTY inside Windows parses each program's output and renders a screen of its own, so it drops every escape it does not know, among them the APC escapes of kitty's graphics protocol. Images from Windows programs such as Neovim's snacks.image never reached kitty, while `kitten icat` worked only because it uses the side channel. Microsoft's standalone ConPTY, the rewrite Windows Terminal ships since 1.22, passes those escapes through untouched, which a test proves, and both pass kitty's replies back to the program. WezTerm and Alacritty bundle it too, and upstream kitty asks for it as a condition of Windows support. kitty takes it from Microsoft's own NuGet package at a pinned version with its hash checked, both files from the one package since a mismatched pair crashes, and falls back to the inbox ConPTY when the files are missing or will not start, so a blocked `OpenConsole.exe` costs images and nothing else. The workarounds written for the inbox ConPTY stay while the fallback can still use them.
+
 ## Only slangc.exe and slang-compiler.dll ship
 
 The Slang release is 121 MB, most of it an LLVM backend and graphics libraries kitty never uses. What kitty compiles at runtime, Slang modules and GLSL, needs only `slangc.exe` and `slang-compiler.dll`, which built all 19 builtin pipelines on their own, 25.6 MB on disk and about 9 MB in the installer. Upstream's own bundles also carry the GLSL modules, which change nothing kitty can reach, since it compiles Slang without `-allow-glsl`.
