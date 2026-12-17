@@ -1554,18 +1554,34 @@ PYWRAP1(background_opacity_of) {
     Py_RETURN_NONE;
 }
 
-// Test only. Changes the background opacity of a zero initialized OS window
-// the way change_background_opacity() does, and returns what
-// background_opacity_of() then reads back.
+// Test only. Adds a zero initialized OS window with no GL context for the
+// call, changes its background opacity through change_background_opacity()
+// and returns what background_opacity_of() reads back, the two functions
+// set_background_opacity uses, then takes the window away again.
 PYWRAP1(simulate_background_opacity_change) {
     float opacity;
     int supports_transparency = 1;
     PA("f|p", &opacity, &supports_transparency);
-    RAII_ALLOC(OSWindow, w, calloc(1, sizeof(OSWindow)));
-    if (!w) return PyErr_NoMemory();
-    w->background_opacity.supports_transparency = supports_transparency;
-    set_background_opacity_of(w, opacity);
-    return PyFloat_FromDouble((double)requested_os_window_alpha(w));
+    id_type id;
+    {
+        WITH_OS_WINDOW_REFS
+        ensure_space_for(&global_state, os_windows, OSWindow, global_state.num_os_windows + 1, capacity, 1, true);
+        OSWindow *w = global_state.os_windows + global_state.num_os_windows++;
+        zero_at_ptr(w);
+        id = w->id = ++global_state.os_window_id_counter;
+        w->background_opacity.supports_transparency = supports_transparency;
+        END_WITH_OS_WINDOW_REFS
+    }
+    RAII_PyObject(change_args, Py_BuildValue("Kf", (unsigned long long)id, (double)opacity));
+    RAII_PyObject(window_id, PyLong_FromUnsignedLongLong(id));
+    PyObject *ans = NULL;
+    if (change_args && window_id) {
+        RAII_PyObject(changed, pychange_background_opacity(NULL, change_args));
+        if (changed) ans = pybackground_opacity_of(NULL, window_id);
+    }
+    // The window added above is the last one, and the two calls add none
+    global_state.num_os_windows--;
+    return ans;
 }
 
 PYWRAP1(set_window_padding) {

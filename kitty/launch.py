@@ -19,7 +19,7 @@ from .launch_wrapper import LaunchRequest
 from .options.utils import env as parse_env
 from .tabs import Tab, TabManager
 from .types import DockSpec, LayerShellConfig, OverlayType, dock_edges, parse_dock_spec, run_once
-from .utils import get_editor, log_error, resolve_custom_file, which
+from .utils import get_editor, log_error, reaches_another_machine_or_a_device, resolve_custom_file, which
 from .window import CwdRequest, CwdRequestType, Watchers, Window
 from .window_list import WindowGroup
 
@@ -1094,6 +1094,15 @@ def clone_safe_opts() -> frozenset[str]:
     )
 
 
+def refuse_another_machine(request: str, *paths: str) -> None:
+    # The edit and clone requests come from a program in a window as escape
+    # codes, and on Windows touching a path on another machine signs in to it
+    # with the user's login hash
+    for path in paths:
+        if path and reaches_another_machine_or_a_device(path):
+            raise ValueError(f'{request} refuses {path!r}, which is on another machine or is a device')
+
+
 def parse_opts_for_clone(args: list[str], allow_env: bool = False) -> tuple[LaunchCLIOptions, list[str]]:
     unsafe, unsafe_args = parse_launch_args(args)
     default_opts, default_args = parse_launch_args()
@@ -1106,6 +1115,7 @@ def parse_opts_for_clone(args: list[str], allow_env: bool = False) -> tuple[Laun
         default_opts.env = unsafe.env
     # color specs that dont have = will be parsed as a conf file. That is unsafe because of geninclude.
     default_opts.color = [x for x in unsafe.color if '=' in x]
+    refuse_another_machine('A clone or edit request', default_opts.cwd or '', default_opts.logo or '')
     return default_opts, unsafe_args
 
 
@@ -1246,6 +1256,7 @@ class EditCmd:
                 self.line_number = int(m.group(1))
         self.file_name = os.path.basename(self.file_spec)
         self.file_localpath = os.path.normpath(os.path.join(self.cwd, self.file_spec))
+        refuse_another_machine('An edit request', self.cwd, self.file_localpath)
         self.is_local_file = False
         with suppress(OSError):
             st = os.stat(self.file_localpath)
@@ -1425,6 +1436,7 @@ class CloneCmd:
         self.bash_version = ''
         self.history = ''
         self.parse_message(msg)
+        refuse_another_machine('A clone request', self.cwd)
         self.opts = parse_opts_for_clone(self.args, allow_env=True)[0]
 
     def parse_message(self, msg: str) -> None:

@@ -388,6 +388,43 @@ class WindowsFeaturesTest(BaseTest):
         # A window that cannot be transparent is opaque whatever was asked for
         self.ae(change(0.7, False), 1.0)
 
+    def test_edit_and_clone_requests_refuse_other_machines(self):
+        # A program in a window sends these as escape codes, which the
+        # standalone ConPTY and the MSYS2 bridge pass through, and kitty
+        # touching a path on another machine has Windows sign in to it with
+        # the user's login hash
+        from base64 import standard_b64encode
+
+        from kitty.launch import CloneCmd, EditCmd, parse_opts_for_clone
+
+        def msg(cwd: str, *args: str) -> str:
+            fields = [('cwd', cwd), *(('a', a) for a in args)]
+            return ','.join(f'{k}={standard_b64encode(v.encode()).decode()}' for k, v in fields)
+
+        def edit(cwd: str, *args: str) -> str:
+            return msg(cwd, *args) + ',file_inode=1:2:3'
+
+        share = r'\\nohost.invalid\share'
+        here = tempfile.gettempdir()
+        for m in (
+            edit(share, 'x.txt'),
+            edit(here, share + r'\x.txt'),
+            edit(here, '--cwd', share, 'x.txt'),
+            edit(here, '--logo', share + r'\logo.png', 'x.txt'),
+            edit(here, r'\\.\COM1'),
+        ):
+            with self.assertRaises(ValueError, msg=m):
+                EditCmd(m, False)
+        for args in (['--cwd', share], ['--logo', share + r'\logo.png']):
+            with self.assertRaises(ValueError, msg=str(args)):
+                parse_opts_for_clone(args)
+        with self.assertRaises(ValueError):
+            CloneCmd(msg(share))
+        # Paths on this machine still open
+        c = EditCmd(edit(here, '--cwd', here, 'x.txt'), True)
+        self.ae(c.opts.cwd, here)
+        self.ae(CloneCmd(msg(here, '--cwd', here)).cwd, here)
+
     def test_native_programs_keep_their_graphics_escapes(self):
         # The ConPTY inside Windows renders a screen of its own and drops the
         # escapes it does not know, kitty's graphics protocol among them, so a
