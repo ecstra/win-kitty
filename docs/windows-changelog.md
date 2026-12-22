@@ -11,6 +11,7 @@ Based on kitty 0.51.1.
 - Bells work, in PowerShell and cmd as in MSYS2 and Cygwin shells. They sound, flash the taskbar while kitty is in the background, mark the tab, and run `command_on_bell` even while kitty has focus. `enable_audio_bell`, `bell_path` with a WAV file and `window_alert_on_bell` do their job.
 - kitty no longer types a space and a Backspace into PowerShell, cmd or another Windows program after a full screen program closes, which could reach a program that had opened an editor.
 - kitty started from a terminal no longer prints an error there each time a window opens with PowerShell, cmd or another Windows program.
+- A window with an MSYS2 or Cygwin shell, such as zsh, no longer closes now and then right as it opens.
 
 ## 0.51.1-win.2 (2026-12-17)
 

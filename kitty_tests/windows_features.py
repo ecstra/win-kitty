@@ -659,6 +659,49 @@ class WindowsFeaturesTest(BaseTest):
             self.ae(self.ring_bell_path(path, 3), (3, 0))
             self.ae(self.ring_bell_path(path, 3, wait_for_each=False), (1, 0), 'bells while the first still sounds')
 
+    def msys2_bridge(self) -> tuple[str, str, str]:
+        # MSYS2's Python and bash, beside the UCRT64 Python that runs the tests, and the bridge
+        from kitty.child import cygwin_pty_bridge_cmd
+
+        bash = os.path.join(os.path.dirname(sys.base_prefix), 'usr', 'bin', 'bash.exe')
+        cmd = cygwin_pty_bridge_cmd(bash) if os.path.exists(bash) else None
+        if cmd is None:
+            self.skipTest('needs the python and bash packages of MSYS2')
+        return cmd[0], cmd[1], bash.replace('\\', '/')
+
+    def test_the_process_the_pty_bridge_forks_still_has_its_pipes(self):
+        # Without them it closed whatever had taken their numbers as it turned
+        # into the shell, now and then something the shell needs to start, and
+        # the window closed as it opened
+        python, bridge, _ = self.msys2_bridge()
+        script = '''\
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location('bridge', sys.argv[1])
+bridge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bridge)
+bridge.ensure_utf8_environment()
+pid = os.fork()
+if pid == 0:
+    os.write(1, b'written by the forked process')
+    os._exit(0)
+os.waitpid(pid, 0)
+'''
+        cp = subprocess.run([python, '-c', script, bridge], input=b'', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+        self.ae(cp.stdout, b'written by the forked process')
+
+    def test_a_background_program_does_not_keep_a_bridge_window_open(self):
+        python, bridge, bash = self.msys2_bridge()
+        ping = os.path.join(os.environ['SystemRoot'], 'System32', 'ping.exe').replace('\\', '/')
+        with subprocess.Popen(
+            [python, bridge, '--', bash, '-c', f'{ping} -n 20 127.0.0.1 > /dev/null 2>&1 & echo pid $!'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        ) as p:
+            start = time.monotonic()
+            out = p.stdout.read()
+            took = time.monotonic() - start
+            self.assertIn(b'pid ', out)
+            self.assertLess(took, 10, 'kitty sees the end of the output only when the ping ends')
+
     def test_the_standalone_conptys_first_sequence_is_no_error(self):
         # It asks the terminal to restore its window as it starts, CSI 1 t,
         # which logged a parse error for every new window

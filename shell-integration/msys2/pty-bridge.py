@@ -110,17 +110,18 @@ def ensure_utf8_environment() -> None:
         k32 = ctypes.CDLL('kernel32.dll')
         k32.SetConsoleCP(65001)
         k32.SetConsoleOutputCP(65001)
-        # Mark our stdio pipe handles non-inheritable: otherwise every native
-        # program spawned from the shell (and its hidden conhost) inherits a
-        # copy of the output pipe's write handle, and kitty does not see EOF
-        # (the window would not close) until all of them exit.
-        k32.GetStdHandle.restype = ctypes.c_void_p
-        for std in (-10, -11, -12):
-            h = k32.GetStdHandle(std)
-            if h:
-                k32.SetHandleInformation(ctypes.c_void_p(h), 1, 0)  # HANDLE_FLAG_INHERIT off
     except Exception:
         pass
+    # Keep our stdio pipes from what the shell starts: otherwise every native
+    # program spawned from it (and its hidden conhost) inherits a copy of the
+    # output pipe's write handle, and kitty does not see EOF (the window would
+    # not close) until all of them exit. Cygwin has to be the one to do it. With
+    # HANDLE_FLAG_INHERIT taken off behind its back, the process it forks for the
+    # shell has the numbers of handles it did not get, and closing them closes
+    # whatever took the numbers since, now and then one the shell cannot start
+    # without.
+    for fd in (0, 1, 2):
+        fcntl.fcntl(fd, fcntl.F_SETFD, fcntl.FD_CLOEXEC)
     # Ensure a UTF-8 locale so the pty charset (latched from the shell process's
     # locale) is UTF-8. Respect any explicit UTF-8 locale the user configured.
     vals = [os.environ.get(v, '') for v in ('LC_ALL', 'LC_CTYPE', 'LANG')]
