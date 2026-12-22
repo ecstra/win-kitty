@@ -3,6 +3,7 @@
 package ssh
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base32"
@@ -10,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -81,6 +83,72 @@ func generateTOTP(secret string, digits, period int64, t time.Time) (string, err
 	return fmt.Sprintf(fmtstr, val), nil
 }
 
+// The names ssh uses in its prompts for the server the user is connecting to.
+// With ProxyJump a second ssh connects to the jump host. It inherits our
+// environment and so asks us too, but the saved password is not for that host.
+type prompt_target struct {
+	user, host string
+	via_proxy  bool
+}
+
+func parse_prompt_target(ssh_config string) (ans prompt_target) {
+	hostname := ""
+	for line := range strings.Lines(ssh_config) {
+		key, val, _ := strings.Cut(strings.TrimSpace(line), " ")
+		switch key {
+		case "user":
+			ans.user = val
+		case "hostname":
+			hostname = val
+		case "hostkeyalias":
+			ans.host = val
+		case "proxyjump", "proxycommand":
+			ans.via_proxy = ans.via_proxy || (val != "" && val != "none")
+		}
+	}
+	if ans.host == "" {
+		ans.host = hostname
+	}
+	return
+}
+
+func prompt_target_from_ssh(ssh_args []string) (ans prompt_target, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, SSHExe(), append([]string{"-G"}, ssh_args...)...).Output()
+	if err != nil {
+		return
+	}
+	return parse_prompt_target(string(output)), nil
+}
+
+func (self prompt_target) is_asked_for_by(prompt string) bool {
+	// "(user@host) text of the server" for keyboard interactive, checked first
+	// as the text can hold anything, and "user@host's password: " otherwise,
+	// where ssh cuts the user at 30 bytes and the host at 128
+	name, found := "", false
+	user, host := self.user, self.host
+	if strings.HasPrefix(prompt, "(") {
+		name, _, found = strings.Cut(prompt[1:], ") ")
+	} else if name, _, found = strings.Cut(prompt, "'s password:"); found {
+		user, host = user[:min(len(user), 30)], host[:min(len(host), 128)]
+	}
+	at := strings.LastIndex(name, "@")
+	if !found || at < 0 {
+		return !self.via_proxy
+	}
+	return name[:at] == user && strings.EqualFold(name[at+1:], host)
+}
+
+func is_prompt_for_target(prompt string) bool {
+	var ssh_args []string
+	if err := json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_SSH_ARGS")), &ssh_args); err != nil {
+		return false
+	}
+	target, err := prompt_target_from_ssh(ssh_args)
+	return err == nil && target.is_asked_for_by(prompt)
+}
+
 func RunSSHAskpass() int {
 	msg := os.Args[len(os.Args)-1]
 	prompt := os.Getenv("SSH_ASKPASS_PROMPT")
@@ -98,7 +166,7 @@ func RunSSHAskpass() int {
 		if host != "" {
 			var overrides []string
 			_ = json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_OVERRIDES")), &overrides)
-			if cfg, _, err := load_config(host, user, overrides); err == nil && cfg != nil {
+			if cfg, _, err := load_config(host, user, overrides); err == nil && cfg != nil && (cfg.Password != "" || cfg.Totp_secret != "") && is_prompt_for_target(msg) {
 				if err = resolve_secrets(cfg, false); err != nil {
 					return fatal(err)
 				}

@@ -16,6 +16,7 @@ Based on kitty 0.51.1.
 - A program that does not exist or cannot start, from the command line, `launch` or a session, opens a window that says why, as on Linux. kitty no longer quits or fails the launch over it.
 - kitty's error windows no longer show each line further to the right than the last.
 - `kitty +open` opens a file named by a Windows path, such as `C:\folder\notes.txt`. It took the drive letter for a protocol before. Your own launch and open actions get such a path in `$FILE_PATH`, for a `file:///C:/folder/notes.txt` link too.
+- The ssh kitten fills in a password or one time code saved in ssh.conf only for the server it was saved for. With `ProxyJump` it also answered the jump host's prompt with it, which sent your server's password to the jump host. It now asks you for that one.
 
 ## 0.51.1-win.2 (2026-12-17)
 
