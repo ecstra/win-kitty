@@ -136,11 +136,12 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
 
         try:
             paths = [unquoted_path]
-            if is_windows and purl.scheme == 'file' and re.match(r'[a-zA-Z]:/', unquoted_path):
-                # A rule may name C:/x as a file URL does, /c:/x, or as this one
-                # is written, such as the /c/x of MSYS2
-                paths.append(f'/{unquoted_path}')
+            if is_windows and purl.scheme == 'file':
+                # A rule may name the file as it is written, such as the /c/x of
+                # MSYS2, and C:/x as a file URL does, /c:/x
                 paths.append(unquote(purl.path) if is_file_url(url) else url.replace('\\', '/'))
+                if re.match(r'[a-zA-Z]:/', unquoted_path):
+                    paths.append(f'/{unquoted_path}')
             return any(fnmatch.fnmatchcase(x.lower(), mc.value) for x in paths)
         except Exception:
             return False

@@ -64,7 +64,7 @@ action two
 
     @unittest.skipUnless(is_windows, 'Windows paths')
     def test_windows_paths_are_files(self):
-        from kitty.open_actions import actions_for_url
+        from kitty.open_actions import actions_for_launch, actions_for_url, parse
 
         self.set_options()
         spec = """
@@ -126,6 +126,12 @@ action launch other $FILE_PATH $FILE
         ):
             acts = tuple(actions_for_url(url, f'path {pattern}\naction launch matched\n'))
             self.ae([a.args for a in acts], [('matched',)] if matches else [], (url, pattern))
+        # A share, by its own path as well as by the path of its address
+        for pattern in ('/share/*', '//server/share/*'):
+            rules = tuple(parse(f'path {pattern}\naction launch $FILE_PATH\n'.splitlines()))
+            with patch('kitty.open_actions.load_launch_actions', return_value=rules):
+                acts = tuple(actions_for_launch('file://server/share/a.txt'))
+            self.ae([a.args for a in acts], [(r'\\server\share\a.txt',)], pattern)
 
     @unittest.skipUnless(is_windows, 'Windows paths')
     def test_kitty_open_hands_the_editor_the_file(self):
