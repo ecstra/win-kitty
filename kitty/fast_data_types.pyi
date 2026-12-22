@@ -1517,6 +1517,9 @@ if sys.platform == 'win32':
     def close_pty(pty_id: int) -> None:
         pass
 
+    def pty_is_on_standalone_conpty(pty_id: int) -> bool:
+        pass
+
     def job_processes(pty_id: int) -> Tuple[Tuple[int, int], ...]:
         pass
 

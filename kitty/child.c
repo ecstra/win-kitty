@@ -378,6 +378,7 @@ typedef struct {
     bool   resize_with_escape; /* pipe mode: on resize, write ESC[8;rows;colst to the child's stdin
                                   (consumed by the Cygwin pty bridge, see shell-integration/msys2/pty-bridge.py) */
     HPCON  hpc;          /* pseudoconsole, or NULL in pipe mode (kittens) */
+    bool   standalone;   /* hpc is the standalone ConPTY's, kept here since a failure moves later ptys to the inbox one */
     HANDLE in_write;     /* parent writes child stdin here */
     HANDLE out_read;     /* parent reads child stdout here */
     HANDLE child_stdin;  /* pipe mode: child's stdin (inherited at spawn) */
@@ -542,7 +543,7 @@ open_pty(PyObject *self UNUSED, PyObject *args) {
     }
     int read_fd  = _open_osfhandle((intptr_t)out_read, _O_RDONLY | _O_BINARY);
     int write_fd = _open_osfhandle((intptr_t)in_write, _O_WRONLY | _O_BINARY);
-    ptys[id].in_use = true; ptys[id].hpc = hpc;
+    ptys[id].in_use = true; ptys[id].hpc = hpc; ptys[id].standalone = hpc && conpty_is_standalone;
     ptys[id].resize_with_escape = !use_pty && resize_with_escape;
     ptys[id].in_write = in_write; ptys[id].out_read = out_read; ptys[id].process = NULL;
     ptys[id].child_stdin = child_stdin; ptys[id].child_stdout = child_stdout;
@@ -763,6 +764,24 @@ windows_pty_resize_for(int read_fd, int cols, int rows) {
     return -1;
 }
 
+/* Whether the pty whose read side is read_fd is on the standalone ConPTY, which
+ * passes a program's output on and never repaints a screen of its own. */
+bool
+windows_pty_is_on_standalone_conpty(int read_fd) {
+    for (int i = 0; i < MAX_PTYS; i++) {
+        if (ptys[i].in_use && ptys[i].read_fd == read_fd) return ptys[i].standalone;
+    }
+    return false;
+}
+
+/* pty_is_on_standalone_conpty(pty_id) */
+static PyObject*
+pty_is_on_standalone_conpty(PyObject *self UNUSED, PyObject *args) {
+    int id;
+    if (!PyArg_ParseTuple(args, "i", &id)) return NULL;
+    return Py_NewRef(id >= 0 && id < MAX_PTYS && ptys[id].in_use && ptys[id].standalone ? Py_True : Py_False);
+}
+
 /* resize_pty(pty_id, cols, rows) */
 static PyObject*
 resize_pty(PyObject *self UNUSED, PyObject *args) {
@@ -844,6 +863,7 @@ static PyMethodDef module_methods[] = {
     METHODB(open_pty, METH_VARARGS),
     METHODB(spawn, METH_VARARGS),
     METHODB(resize_pty, METH_VARARGS),
+    METHODB(pty_is_on_standalone_conpty, METH_VARARGS),
     METHODB(close_pty, METH_VARARGS),
     METHODB(job_processes, METH_VARARGS),
     {NULL, NULL, 0, NULL}        /* Sentinel */
