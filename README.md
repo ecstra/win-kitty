@@ -50,6 +50,7 @@ I built it so I could use kitty as my daily terminal on Windows, and it does tha
 ## What is missing
 
 * Kittens outside kitty. Run them from a kitty window.
+* The ssh kitten, `kitten ssh`. Use plain `ssh` instead.
 * Drag and drop with a program running over ssh, such as the dnd kitten on another machine.
 * Emoji typed at an MSYS2 zsh prompt show up in pieces like `<d83d>`. That is zsh on Cygwin and it happens in Windows Terminal too. Emoji in output are fine.
 

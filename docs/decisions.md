@@ -78,6 +78,10 @@ kitty and the pty bridge each ask separately, which looks redundant and is not. 
 
 The alternative was to leave the resolution alone and shorten the sleeps, which does nothing, since the rounding is applied to whatever is asked for.
 
+## A manifest makes kitty's code page UTF-8
+
+The C runtime hands kitty its arguments and environment in the code page of the system, which has no room for most letters outside ASCII. The first plan was for the launcher to turn its arguments into UTF-8 as it starts. The manifest does it for the whole process at once, the environment and the config folder included, with no code to keep. How it does is in [the internals](windows-internals.md#launchers-and-path-shims).
+
 ## Anything packaged is built without -march=native
 
 setup.py's build action compiles with `-march=native -mtune=native`, which is
