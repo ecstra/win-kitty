@@ -599,10 +599,11 @@ class WindowsFeaturesTest(BaseTest):
                 Window.on_bell(w)
             self.ae(rung, [] if inbox_conhost and not bridge_exe else [7])
 
-    def ring_bell_path(self, path: str, times: int, wait_for_each: bool = True) -> tuple[int, int]:
+    def ring_bell_path(self, path: str | None, times: int, wait_for_each: bool = True) -> tuple[int, int]:
         # Returns how many of the bells played the file and how many the default
-        # sound, which stays silent here. A running kitty's main loop keeps the
-        # GIL, so this keeps it too, from the first bell to the last sound.
+        # sound, which is counted here instead of rung. A running kitty's main
+        # loop keeps the GIL, so this keeps it too, from the first bell to the
+        # last sound.
         from kitty.fast_data_types import ring_bell, test_bell_path
 
         hold_gil = ctypes.PyDLL('kernel32').Sleep
@@ -635,6 +636,7 @@ class WindowsFeaturesTest(BaseTest):
         return played, default
 
     def test_a_bell_path_windows_cannot_play_rings_the_default_sound(self):
+        self.ae(self.ring_bell_path(None, 2), (0, 2), 'no bell_path')
         with tempfile.TemporaryDirectory() as tdir:
 
             def sound_file(name: str, data: bytes) -> str:

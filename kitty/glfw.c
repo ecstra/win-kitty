@@ -3211,8 +3211,17 @@ cocoa_hide_other_apps(PYNOARG) {
 
 #ifdef _WIN32
 static atomic_bool bell_file_is_playing = false;
-static atomic_bool default_bell_is_silent = false;          // testing only
-static atomic_long bells_played = 0, bells_not_played = 0;  // testing only
+static atomic_long bell_files_played = 0, default_bells_counted = 0;  // testing only
+
+static void
+ring_default_bell(void) {
+    MessageBeep(MB_OK);
+}
+static void
+count_default_bell(void) {
+    default_bells_counted++;
+}
+static void (*_Atomic default_bell)(void) = ring_default_bell;  // tests count it in silence
 
 static DWORD WINAPI
 play_bell_file(void *path) {
@@ -3220,10 +3229,9 @@ play_bell_file(void *path) {
     // play the file. Nothing here may need the GIL, which the main loop keeps.
     const bool played = PlaySoundW(path, NULL, SND_FILENAME | SND_NODEFAULT);
     free(path);
-    if (!played && !default_bell_is_silent) MessageBeep(MB_OK);
     bell_file_is_playing = false;
-    if (played) bells_played++;
-    else bells_not_played++;
+    if (played) bell_files_played++;
+    else default_bell();
     return 0;
 }
 
@@ -3241,14 +3249,14 @@ ring_bell_file(const char *utf8_path) {
     }
     free(path);
     bell_file_is_playing = false;
-    MessageBeep(MB_OK);
+    default_bell();
 }
 
 static PyObject *
-test_bell_path(PyObject *self UNUSED, PyObject *silent) {
-#define test_bell_path_doc "test_bell_path(silent) -> silence the default sound of a bell_path Windows cannot play, and return how many bells played bell_path and how many could not since the last call, for testing"
-    default_bell_is_silent = PyObject_IsTrue(silent) == 1;
-    return Py_BuildValue("ll", atomic_exchange(&bells_played, 0), atomic_exchange(&bells_not_played, 0));
+test_bell_path(PyObject *self UNUSED, PyObject *testing) {
+#define test_bell_path_doc "test_bell_path(testing) -> count the default sound instead of ringing it, and return how many bells played bell_path and how many the default sound since the last call"
+    default_bell = PyObject_IsTrue(testing) == 1 ? count_default_bell : ring_default_bell;
+    return Py_BuildValue("ll", atomic_exchange(&bell_files_played, 0), atomic_exchange(&default_bells_counted, 0));
 }
 #endif
 
@@ -3264,7 +3272,7 @@ ring_audio_bell(OSWindow *w) {
 #elif defined(_WIN32)
     (void)w;
     if (OPT(bell_path)) ring_bell_file(OPT(bell_path));
-    else MessageBeep(MB_OK);
+    else default_bell();
 #else
     if (OPT(bell_path)) play_canberra_sound(OPT(bell_path), "kitty bell", true, "event", OPT(bell_theme));
     else {

@@ -1521,7 +1521,7 @@ if sys.platform == 'win32':
     def pty_is_on_standalone_conpty(pty_id: int) -> bool:
         pass
 
-    def test_bell_path(silent: bool) -> Tuple[int, int]:
+    def test_bell_path(testing: bool) -> Tuple[int, int]:
         pass
 
     def job_processes(pty_id: int) -> Tuple[Tuple[int, int], ...]:
