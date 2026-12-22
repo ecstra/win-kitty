@@ -761,7 +761,7 @@ func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channe
 	use_kitty_askpass := host_opts.Askpass == Askpass_native || (host_opts.Askpass == Askpass_unless_set && os.Getenv("SSH_ASKPASS") == "")
 	need_to_request_data := true
 	if use_kitty_askpass {
-		need_to_request_data = set_askpass(hostname_for_match, uname, overrides, utils.Concat(ssh_args, []string{"--", hostname}))
+		need_to_request_data = set_askpass(hostname_for_match, uname, overrides, utils.Concat(cmd[1:insertion_point], []string{"--", hostname}))
 	}
 	master_is_functional := func() bool {
 		if master_checked {

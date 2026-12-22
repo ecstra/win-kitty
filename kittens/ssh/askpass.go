@@ -3,7 +3,6 @@
 package ssh
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base32"
@@ -11,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +17,7 @@ import (
 	shm "github.com/kovidgoyal/go-shm/v2"
 	"github.com/kovidgoyal/kitty/tools/cli"
 	"github.com/kovidgoyal/kitty/tools/tty"
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 var _ = fmt.Print
@@ -84,110 +83,46 @@ func generateTOTP(secret string, digits, period int64, t time.Time) (string, err
 	return fmt.Sprintf(fmtstr, val), nil
 }
 
-// The names ssh uses in its prompts for the server the user is connecting to.
-// With ProxyJump a second ssh connects to the jump host. It inherits our
-// environment and so asks us too, but the saved password is not for that host.
-type prompt_target struct {
-	user, host, jump_hosts string
-	via_proxy              bool
-	// A jump host goes by the same names, on another port or by a shared
-	// HostKeyAlias, so a prompt does not tell which of them asks
-	shares_names bool
-}
-
-func parse_prompt_target(ssh_config string) (ans prompt_target) {
-	hostname := ""
-	for line := range strings.Lines(ssh_config) {
-		key, val, _ := strings.Cut(strings.TrimSpace(line), " ")
-		switch key {
-		case "user":
-			ans.user = val
-		case "hostname":
-			hostname = val
-		case "hostkeyalias":
-			ans.host = val
-		case "proxyjump", "proxycommand":
-			if val != "" && val != "none" {
-				ans.via_proxy = true
-				if key == "proxyjump" {
-					ans.jump_hosts = val
-				}
-			}
-		}
-	}
-	if ans.host == "" {
-		ans.host = hostname
+var asking_command_line = func() (ans []string) {
+	if p, err := process.NewProcess(int32(os.Getppid())); err == nil {
+		ans, _ = p.CmdlineSlice()
 	}
 	return
 }
 
-func prompt_target_from_ssh(ssh_args []string) (ans prompt_target, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	read := func(args ...string) (prompt_target, error) {
-		output, err := exec.CommandContext(ctx, SSHExe(), append([]string{"-G"}, args...)...).Output()
-		return parse_prompt_target(string(output)), err
+// Whether cmdline is that of an ssh the kitten started. own holds the options
+// every one of those has, then "--" and the destination.
+func is_own_ssh(cmdline, own []string) bool {
+	if len(own) < 3 {
+		return false
 	}
-	if ans, err = read(ssh_args...); err != nil {
-		return
-	}
-	// The config file is all ssh hands on to the ssh for a jump host
-	var config_file []string
-	if i := slices.Index(ssh_args, "-F"); i > -1 && i+1 < len(ssh_args) {
-		config_file = ssh_args[i : i+2]
-	}
-	seen := map[string]bool{"": true}
-	for pending := strings.Split(ans.jump_hosts, ","); len(pending) > 0; pending = pending[1:] {
-		if hop := pending[0]; !seen[hop] {
-			seen[hop] = true
-			jump, err := read(append(slices.Clone(config_file), "ssh://"+strings.TrimPrefix(hop, "ssh://"))...)
-			if err != nil {
-				return ans, err
+	options, destination := own[:len(own)-2], own[len(own)-2:]
+	after := func(haystack, needle []string) (rest []string, found bool) {
+		for i := 0; i+len(needle) <= len(haystack); i++ {
+			if slices.Equal(haystack[i:i+len(needle)], needle) {
+				return haystack[i+len(needle):], true
 			}
-			ans.shares_names = ans.shares_names || (jump.user == ans.user && strings.EqualFold(jump.host, ans.host))
-			pending = append(pending, strings.Split(jump.jump_hosts, ",")...)
 		}
+		return nil, false
 	}
-	return
+	rest, found := after(cmdline, options)
+	if found {
+		_, found = after(rest, destination)
+	}
+	return found
 }
 
-func (self prompt_target) is_asked_for_by(prompt string) bool {
-	if self.shares_names {
+// The saved password is only for the server the kitten connects to. For a jump
+// host ssh starts another ssh, by ProxyJump or ProxyCommand, which inherits our
+// environment and so asks us too. The prompt does not tell the two apart, since
+// both servers can go by one name and a server words part of it, but which ssh
+// asks does.
+func is_asked_by_own_ssh() bool {
+	var own []string
+	if err := json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_SSH_ARGS")), &own); err != nil {
 		return false
 	}
-	// "(user@host) text of the server" for keyboard interactive, checked first
-	// as the text can hold anything, and "user@host's password: " otherwise,
-	// where an old ssh cut the user at 30 bytes and the host at 128
-	name, found := "", false
-	if strings.HasPrefix(prompt, "(") {
-		name, _, found = strings.Cut(prompt[1:], ") ")
-	} else {
-		name, _, found = strings.Cut(prompt, "'s password:")
-	}
-	at := strings.LastIndex(name, "@")
-	if !found || at < 0 {
-		return !self.via_proxy
-	}
-	names := func(user, host string) bool { return name[:at] == user && strings.EqualFold(name[at+1:], host) }
-	return names(self.user, self.host) || names(self.user[:min(len(self.user), 30)], self.host[:min(len(self.host), 128)])
-}
-
-func is_prompt_for_target(prompt string) bool {
-	var ssh_args []string
-	if err := json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_SSH_ARGS")), &ssh_args); err != nil {
-		return false
-	}
-	target, err := prompt_target_from_ssh(ssh_args)
-	if err != nil {
-		return false
-	}
-	// ssh 8.4 is the first the askpass is forced on, and the only one of those
-	// to pass on a server's own text as it is, which a jump host can word as
-	// the prompt of the target
-	if target.via_proxy && GetSSHVersion() == (SSHVersion{Major: 8, Minor: 4}) {
-		return false
-	}
-	return target.is_asked_for_by(prompt)
+	return is_own_ssh(asking_command_line(), own)
 }
 
 // The password or one time code from ssh.conf that answers the prompt, if any
@@ -205,7 +140,7 @@ func saved_answer(msg string) (string, error) {
 	}
 	use_password := isPasswordPrompt(msg) && cfg.Password != ""
 	use_otp := isOTPPrompt(msg) && cfg.Totp_secret != ""
-	if (!use_password && !use_otp) || !is_prompt_for_target(msg) {
+	if (!use_password && !use_otp) || !is_asked_by_own_ssh() {
 		return "", nil
 	}
 	if err = resolve_secrets(cfg, false); err != nil {

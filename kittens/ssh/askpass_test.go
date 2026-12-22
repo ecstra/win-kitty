@@ -3,154 +3,101 @@
 package ssh
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
 	"testing"
 )
 
 var _ = fmt.Print
 
-func TestAskpassAnswersOnlyForItsOwnServer(t *testing.T) {
-	direct := "user me\nhostname target.example\nport 22\n"
-	jump := direct + "proxyjump jumper@jump.example\n"
+func TestAskpassKnowsItsOwnSSH(t *testing.T) {
+	own := []string{"-o", "RemoteCommand=none", "-F", "my config", "-t", "--", "me@dev"}
 	for _, tc := range []struct {
-		name, config, prompt string
-		expected             bool
+		name     string
+		cmdline  []string
+		expected bool
 	}{
-		{"password", direct, "me@target.example's password: ", true},
-		{"password through a jump host", jump, "me@target.example's password: ", true},
-		{"password of the jump host", jump, "jumper@jump.example's password: ", false},
-		{"other user on the same server", jump, "jumper@target.example's password: ", false},
-		{"keyboard interactive", jump, "(me@target.example) Verification code: ", true},
-		{"keyboard interactive of the jump host", jump, "(jumper@jump.example) Password: ", false},
-		{"jump host that names the target in its own text", jump, "(jumper@jump.example) me@target.example's password: ", false},
-		{"names nobody", direct, "Password: ", true},
-		{"names nobody, through a jump host", jump, "Password: ", false},
-		{"names nobody, through a command", direct + "proxycommand nc %h %p\n", "Password: ", false},
-		{"no proxy at all", direct + "proxycommand none\n", "Password: ", true},
-		{"key alias", direct + "hostkeyalias Known\n", "me@Known's password: ", true},
-		{"key alias, but the host is named", direct + "hostkeyalias Known\n", "me@target.example's password: ", false},
-		{"user with an @", "user me@corp\nhostname target.example\n", "me@corp@target.example's password: ", true},
-		{"long user, which ssh cuts", "user " + strings.Repeat("u", 40) + "\nhostname target.example\n", strings.Repeat("u", 30) + "@target.example's password: ", true},
-		{"long user, whole, as current ssh has it", "user " + strings.Repeat("u", 40) + "\nhostname target.example\n", strings.Repeat("u", 40) + "@target.example's password: ", true},
-		{"other long user", "user " + strings.Repeat("u", 40) + "\nhostname target.example\n", strings.Repeat("u", 39) + "@target.example's password: ", false},
+		{"as started", []string{"ssh", "-o", "RemoteCommand=none", "-F", "my config", "-t", "--", "me@dev", "exec", "sh"}, true},
+		{"sharing a connection", []string{"ssh", "-o", "RemoteCommand=none", "-F", "my config", "-t", "-o", "ControlMaster=auto", "-N", "-f", "--", "me@dev"}, true},
+		{"through a wrapper", []string{"/bin/sh", "/usr/local/bin/ssh", "-v", "-o", "RemoteCommand=none", "-F", "my config", "-t", "--", "me@dev"}, true},
+		{"for ProxyJump", []string{"ssh", "-l", "me", "-F", "my config", "-W", "[127.0.0.1]:2202", "jumpbox"}, false},
+		{"for ProxyCommand", []string{"ssh", "-F", "my config", "-W", "127.0.0.1:2202", "jumpbox"}, false},
+		{"for ProxyCommand with the same options", []string{"ssh", "-o", "RemoteCommand=none", "-F", "my config", "-t", "-W", "127.0.0.1:2202", "--", "jumpbox"}, false},
+		{"to another server", []string{"ssh", "-o", "RemoteCommand=none", "-F", "my config", "-t", "--", "me@other"}, false},
+		{"destination before the options", []string{"--", "me@dev", "-o", "RemoteCommand=none", "-F", "my config", "-t"}, false},
+		{"not readable", nil, false},
 	} {
-		if actual := parse_prompt_target(tc.config).is_asked_for_by(tc.prompt); actual != tc.expected {
-			t.Fatalf("%s: %#v answered: %v instead of %v", tc.name, tc.prompt, actual, tc.expected)
+		if actual := is_own_ssh(tc.cmdline, own); actual != tc.expected {
+			t.Fatalf("%s: %#v is own: %v instead of %v", tc.name, tc.cmdline, actual, tc.expected)
 		}
 	}
-}
-
-func TestAskpassLeavesAJumpHostOfTheSameNameToTheUser(t *testing.T) {
-	if _, err := exec.LookPath(SSHExe()); err != nil {
-		t.Skip("no ssh")
-	}
-	config := filepath.Join(t.TempDir(), "config")
-	if err := os.WriteFile(config, []byte(`
-Host dev
-  HostName 127.0.0.1
-  Port 2202
-  ProxyJump jumpbox
-Host jumpbox
-  HostName 127.0.0.1
-  Port 2201
-Host node
-  HostName node.example
-  HostKeyAlias cluster
-  ProxyJump gate
-Host gate
-  HostName gate.example
-  HostKeyAlias cluster
-Host far
-  HostName far.example
-  ProxyJump near.example,me@middle
-Host middle
-  HostName middle.example
-  ProxyJump last
-Host last
-  HostName far.example
-Host fine
-  HostName fine.example
-  ProxyJump other.example:2222
-Host *
-  User me
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		host, prompt string
-		expected     bool
-	}{
-		{"dev", "me@127.0.0.1's password: ", false},
-		{"dev", "(me@127.0.0.1) Password: ", false},
-		{"node", "me@cluster's password: ", false},
-		{"far", "me@far.example's password: ", false},
-		{"fine", "me@fine.example's password: ", true},
-		{"jumpbox", "me@127.0.0.1's password: ", true},
-	} {
-		target, err := prompt_target_from_ssh([]string{"-F", config, "--", tc.host})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if actual := target.is_asked_for_by(tc.prompt); actual != tc.expected {
-			t.Fatalf("%s: %#v answered: %v instead of %v by %#v", tc.host, tc.prompt, actual, tc.expected, target)
-		}
+	if is_own_ssh([]string{"ssh", "--", "me@dev"}, nil) {
+		t.Fatalf("matched with nothing to match")
 	}
 }
 
 func TestAskpassHandsOutSavedAnswers(t *testing.T) {
-	if _, err := exec.LookPath(SSHExe()); err != nil {
-		t.Skip("no ssh")
-	}
 	for _, name := range []string{"SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "KITTY_KITTEN_RUN_MODULE", "KITTY_SSH_ASKPASS_HOST", "KITTY_SSH_ASKPASS_USER", "KITTY_SSH_ASKPASS_OVERRIDES", "KITTY_SSH_ASKPASS_SSH_ARGS"} {
 		t.Setenv(name, "")
 	}
-	overrides, _, err := parse_kitten_args([]string{"--kitten", "password=text:made-up", "--kitten", "totp_secret=text:JBSWY3DPEHPK3PXP"}, "me", "target.example")
+	overrides, _, err := parse_kitten_args([]string{"--kitten", "password=text:made-up", "--kitten", "totp_secret=text:JBSWY3DPEHPK3PXP"}, "me", "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
-	set_askpass("target.example", "me", overrides, []string{"-F", "none", "-J", "jumper@jump.example", "--", "me@target.example"})
-	check := func(prompt string, expected_length int) {
+	own := []string{"-o", "RemoteCommand=none", "-J", "jumpbox", "--", "me@dev"}
+	set_askpass("dev", "me", overrides, own)
+	defer func(orig func() []string) { asking_command_line = orig }(asking_command_line)
+	check := func(asked_by []string, prompt string, expected_length int) {
 		t.Helper()
+		asking_command_line = func() []string { return asked_by }
 		answer, err := saved_answer(prompt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(answer) != expected_length {
-			t.Fatalf("%#v answered: %#v", prompt, answer)
+			t.Fatalf("%#v from %#v answered: %#v", prompt, asked_by, answer)
 		}
 	}
-	check("me@target.example's password: ", len("made-up"))
-	check("(me@target.example) Verification code: ", 6)
-	check("jumper@jump.example's password: ", 0)
-	check("(jumper@jump.example) Verification code: ", 0)
-	check("me@target.example, are you sure? ", 0)
-
-	// The first ssh the askpass is used with does not say whose text a prompt is
-	defer func(orig func() SSHVersion) { GetSSHVersion = orig }(GetSSHVersion)
-	GetSSHVersion = func() SSHVersion { return SSHVersion{Major: 8, Minor: 4} }
-	check("me@target.example's password: ", 0)
+	ours, jump := append([]string{"ssh"}, own...), []string{"ssh", "-W", "[127.0.0.1]:2202", "jumpbox"}
+	// Whatever a prompt says, who asks decides
+	for _, prompt := range []string{"me@127.0.0.1's password: ", "(me@127.0.0.1) Password: ", "Password: "} {
+		check(ours, prompt, len("made-up"))
+		check(jump, prompt, 0)
+		check(nil, prompt, 0)
+	}
+	check(ours, "(me@127.0.0.1) Verification code: ", 6)
+	check(jump, "(me@127.0.0.1) Verification code: ", 0)
+	check(ours, "Enter passphrase for key: ", 0)
 }
 
-func TestAskpassLearnsItsServerFromSSH(t *testing.T) {
-	if _, err := exec.LookPath(SSHExe()); err != nil {
-		t.Skip("no ssh")
+func TestAskpassReadsWhoAsks(t *testing.T) {
+	// Runs itself, so that its parent is a program whose arguments it knows
+	if os.Getenv("KITTY_TEST_WHO_ASKS") == "1" {
+		if !is_asked_by_own_ssh() {
+			t.Fatalf("did not know its parent: %#v by: %s", asking_command_line(), os.Getenv("KITTY_SSH_ASKPASS_SSH_ARGS"))
+		}
+		return
 	}
-	args := []string{"-F", "none", "-J", "jumper@jump.example", "-o", "HostName=Real.Example", "-l", "me", "alias"}
-	target, err := prompt_target_from_ssh(args)
-	if err != nil {
+	run := func(own []string) error {
+		encoded, _ := json.Marshal(own)
+		c := exec.Command(os.Args[0], "-test.run=^TestAskpassReadsWhoAsks$")
+		c.Env = append(os.Environ(), "KITTY_TEST_WHO_ASKS=1", "KITTY_SSH_ASKPASS_SSH_ARGS="+string(encoded))
+		output, err := c.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, output)
+		}
+		return nil
+	}
+	args := os.Args
+	if len(args) < 4 {
+		t.Skip("started with too few arguments to tell")
+	}
+	if err := run(args[len(args)-3:]); err != nil {
 		t.Fatal(err)
 	}
-	for prompt, expected := range map[string]bool{
-		"me@real.example's password: ":     true,
-		"jumper@jump.example's password: ": false,
-		"Password: ":                       false,
-	} {
-		if actual := target.is_asked_for_by(prompt); actual != expected {
-			t.Fatalf("%#v answered: %v instead of %v by %#v", prompt, actual, expected, target)
-		}
+	if err := run([]string{args[len(args)-2], "--", "another server"}); err == nil {
+		t.Fatal("took its parent for another program")
 	}
 }
