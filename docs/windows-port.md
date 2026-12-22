@@ -79,7 +79,6 @@ Known missing, and confirmed so.
 
 kitty.conf options that do nothing or only part of their job on Windows yet.
 
-- Bells in MSYS2 and Cygwin shells. There is no sound and no taskbar flash, and the tab's bell mark and `command_on_bell` work only while kitty is in the background, since the ConPTY inside Windows, which runs Windows programs there, can turn parts of their output into stray bells. In PowerShell, cmd and other Windows programs bells work fully.
 - `bell_path` plays WAV files only. Any other file gives the default Windows sound.
 - The scrollback pager, `scrollback_pager` and the actions that open it, such as ctrl+shift+h. The pager gets no scrollback, and the default `less` is not on a stock Windows PATH.
 - Fullscreen, the `toggle_fullscreen` action.

@@ -559,9 +559,10 @@ class WindowsFeaturesTest(BaseTest):
     def test_bells_count_where_no_inbox_conhost_makes_them_up(self):
         from kitty.window import Window
 
-        def ring(inbox_conhost: bool, focused: bool, is_active: bool = False) -> tuple[bool, bool]:
+        def ring(inbox_conhost: bool, focused: bool, is_active: bool = False, bridge_exe: str = '') -> tuple[bool, bool]:
             w = SimpleNamespace(
-                child=SimpleNamespace(inbox_conhost=inbox_conhost, foreground_environ={'a': 'b'}, cmdline=['prog'], foreground_cwd=kitty_base_dir),
+                child=SimpleNamespace(
+                    inbox_conhost=inbox_conhost, bridge_exe=bridge_exe, foreground_environ={'a': 'b'}, cmdline=['prog'], foreground_cwd=kitty_base_dir),
                 id=7, os_window_id=1, is_active=is_active, needs_attention=False, tabref=lambda: None)
             with (
                 patch('kitty.window.current_focused_os_window_id', return_value=1 if focused else 2),
@@ -574,6 +575,7 @@ class WindowsFeaturesTest(BaseTest):
         self.ae(ring(inbox_conhost=False, focused=True), (True, True), 'a tab behind the one in use')
         self.ae(ring(inbox_conhost=False, focused=True, is_active=True), (False, True), 'the window in use')
         self.ae(ring(inbox_conhost=True, focused=True), (False, False))
+        self.ae(ring(inbox_conhost=True, focused=True, bridge_exe='zsh.exe'), (True, True), 'a zsh tab behind the one in use')
         for inbox_conhost in (False, True):
             self.ae(ring(inbox_conhost, focused=False), (True, True))
 
@@ -581,12 +583,12 @@ class WindowsFeaturesTest(BaseTest):
         from kitty.window import Window
 
         self.set_options()
-        for inbox_conhost in (False, True):
+        for inbox_conhost, bridge_exe in ((False, ''), (True, ''), (True, 'zsh.exe')):
             rung: list[int] = []
-            w = SimpleNamespace(id=7, child=SimpleNamespace(inbox_conhost=inbox_conhost), os_window_id=1, is_active=True)
+            w = SimpleNamespace(id=7, child=SimpleNamespace(inbox_conhost=inbox_conhost, bridge_exe=bridge_exe), os_window_id=1, is_active=True)
             with patch('kitty.window.ring_window_bell', rung.append), patch('kitty.window.current_focused_os_window_id', return_value=1):
                 Window.on_bell(w)
-            self.ae(rung, [] if inbox_conhost else [7])
+            self.ae(rung, [] if inbox_conhost and not bridge_exe else [7])
 
     def test_the_standalone_conptys_first_sequence_is_no_error(self):
         # It asks the terminal to restore its window as it starts, CSI 1 t,
