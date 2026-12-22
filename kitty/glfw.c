@@ -17,6 +17,10 @@
 #else
 #include "freetype_render_ui_text.h"
 #endif
+#ifdef _WIN32
+#include <mmsystem.h>
+#include <stdatomic.h>
+#endif
 
 static bool glfw_is_loaded = false;
 #define debug debug_rendering
@@ -3205,6 +3209,57 @@ cocoa_hide_other_apps(PYNOARG) {
     Py_RETURN_NONE;
 }
 
+#ifdef _WIN32
+static atomic_bool bell_file_is_playing = false;
+static atomic_long bell_files_played = 0, default_bells_counted = 0;  // testing only
+
+static void
+ring_default_bell(void) {
+    MessageBeep(MB_OK);
+}
+static void
+count_default_bell(void) {
+    default_bells_counted++;
+}
+static void (*_Atomic default_bell)(void) = ring_default_bell;  // tests count it in silence
+
+static DWORD WINAPI
+play_bell_file(void *path) {
+    // Only a call that waits for the sound to end says whether Windows could
+    // play the file. Nothing here may need the GIL, which the main loop keeps.
+    const bool played = PlaySoundW(path, NULL, SND_FILENAME | SND_NODEFAULT);
+    free(path);
+    bell_file_is_playing = false;
+    if (played) bell_files_played++;
+    else default_bell();
+    return 0;
+}
+
+static void
+ring_bell_file(const char *utf8_path) {
+    // Calls that wait queue up, so a bell while the last one still sounds adds none
+    if (atomic_exchange(&bell_file_is_playing, true)) return;
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, NULL, 0);
+    wchar_t *path = n > 0 ? malloc(n * sizeof(wchar_t)) : NULL;
+    if (path) MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, path, n);
+    HANDLE thread = path ? CreateThread(NULL, 0, play_bell_file, path, 0, NULL) : NULL;
+    if (thread) {
+        CloseHandle(thread);
+        return;
+    }
+    free(path);
+    bell_file_is_playing = false;
+    default_bell();
+}
+
+static PyObject *
+test_bell_path(PyObject *self UNUSED, PyObject *testing) {
+#define test_bell_path_doc "test_bell_path(testing) -> count the default sound instead of ringing it, and return how many bells played bell_path and how many the default sound since the last call"
+    default_bell = PyObject_IsTrue(testing) == 1 ? count_default_bell : ring_default_bell;
+    return Py_BuildValue("ll", atomic_exchange(&bell_files_played, 0), atomic_exchange(&default_bells_counted, 0));
+}
+#endif
+
 static void
 ring_audio_bell(OSWindow *w) {
     static monotonic_t last_bell_at = -1;
@@ -3214,6 +3269,10 @@ ring_audio_bell(OSWindow *w) {
 #ifdef __APPLE__
     (void)w;
     cocoa_system_beep(OPT(bell_path));
+#elif defined(_WIN32)
+    (void)w;
+    if (OPT(bell_path)) ring_bell_file(OPT(bell_path));
+    else default_bell();
 #else
     if (OPT(bell_path)) play_canberra_sound(OPT(bell_path), "kitty bell", true, "event", OPT(bell_theme));
     else {
@@ -3228,6 +3287,16 @@ ring_bell(PyObject *self UNUSED, PyObject *args) {
     if (!PyArg_ParseTuple(args, "|K", &os_window_id)) return NULL;
     OSWindow *w = os_window_for_id(os_window_id);
     ring_audio_bell(w);
+    Py_RETURN_NONE;
+}
+
+// The sound and the taskbar flash of a bell in a window, which screen_bell()
+// leaves to Window.on_bell on Windows, since only that knows a stray bell.
+static PyObject *
+ring_window_bell(PyObject *self UNUSED, PyObject *args) {
+    unsigned long long window_id;
+    if (!PyArg_ParseTuple(args, "K", &window_id)) return NULL;
+    request_window_attention(window_id, OPT(enable_audio_bell));
     Py_RETURN_NONE;
 }
 
@@ -4313,6 +4382,10 @@ static PyMethodDef module_methods[] = {
     METHODB(macos_cycle_through_os_windows, METH_O),
     METHODB(get_content_scale_for_window, METH_NOARGS),
     METHODB(ring_bell, METH_VARARGS),
+    METHODB(ring_window_bell, METH_VARARGS),
+#ifdef _WIN32
+    METHOD(test_bell_path, METH_O)
+#endif
     METHODB(request_attention, METH_VARARGS),
     METHODB(cancel_bell_attention, METH_O),
     METHODB(toggle_fullscreen, METH_VARARGS),

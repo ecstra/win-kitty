@@ -1133,10 +1133,12 @@ resize_pty(ChildMonitor *self, PyObject *args) {
     // kitten's UI, right over it. Such a kitten reads its size from the in-band
     // notification, which it asked for, so hold the console back until its
     // stream closes. A stream with no in-band notification, such as the ssh
-    // kitten's while ssh draws through the console, holds nothing back.
+    // kitten's while ssh draws through the console, holds nothing back, and
+    // neither does the standalone ConPTY, which repaints nothing on a resize.
+    extern bool windows_pty_is_on_standalone_conpty(int read_fd);
     for (size_t i = 0; fd != -1 && i < self->count; i++) {
         if (children[i].id != window_id) continue;
-        if (children[i].side_channel_streams && children[i].screen->modes.mINBAND_RESIZE_NOTIFICATION) {
+        if (children[i].side_channel_streams && children[i].screen->modes.mINBAND_RESIZE_NOTIFICATION && !windows_pty_is_on_standalone_conpty(fd)) {
             children[i].held_resize.pending = true;
             children[i].held_resize.cols = dim.ws_col;
             children[i].held_resize.rows = dim.ws_row;
@@ -1225,6 +1227,8 @@ collect_cursor_info(CursorRenderInfo *ans, Window *w, monotonic_t now, OSWindow 
         // conhost hands kitty a PSReadLine repaint in two pieces about 10 ms
         // apart, the cursor hide alone, then the text and the cursor show. A
         // frame drawn between them had no cursor, so it flashed on every key.
+        // The standalone ConPTY sends such pieces too, about 2 ms apart, which
+        // a frame still falls between now and then.
         // A hide shorter than this keeps the cursor where it was last shown,
         // and a real hide takes effect once it has lasted this long. It counts
         // from the hide itself, so one made while the window was not drawn

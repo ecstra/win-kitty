@@ -1389,6 +1389,9 @@ dispatch_csi(PS *self) {
                 break;
             }
             switch (params[0]) {
+#ifdef _WIN32
+                case 1: break; // restore the window, which the standalone ConPTY asks for as it starts
+#endif
                 case 4:
                 case 8: REPORT_ERROR("Escape codes to resize text area are not supported"); break;
                 case 14:

@@ -55,6 +55,7 @@ Close any running kitty first. The source tree keeps its own development build a
 - `{tab.active_exe}`, `{tab.active_oldest_exe}` and `{tab.children_mem_usage}` in tab titles, and the `count-background` part of `confirm_os_window_close`. The program in front is the shell while it waits at its prompt, which needs shell integration, and otherwise the newest program the window started.
 - A launch wrapper, `launch_wrapper.py`, and `launch --hold`. A wrapper that reads its command line again, such as `cmd /c`, can split the command it is handed, so pass it one that needs no quoting.
 - Tabs and OS windows. Closing one OS window leaves the others alone.
+- Bells, with a sound, a taskbar flash while kitty is in the background, a mark on the tab and `command_on_bell`.
 - Scrollback, mouse selection, and the real Windows clipboard for copy and paste.
 - Dropping files and text onto a window, which pastes the paths or the text, and dragging a selection or a link out of a window into another program. A link to a file, such as one `ls --hyperlink` prints, drops as the file itself, which Explorer copies and never moves. That holds for the paths MSYS2, Cygwin and WSL shells print too, such as `/home/me` or `/mnt/c/Users`, but not for a WSL path outside `/mnt`, which drops as a link.
 - `kitty +list-fonts`, `kitty +runpy` and the other `kitty +` commands, `kitty --help` and `kitty --version`, from any terminal, cmd and pwsh alike.
@@ -79,7 +80,7 @@ Known missing, and confirmed so.
 
 kitty.conf options that do nothing or only part of their job on Windows yet.
 
-- The bell sound, `enable_audio_bell` and `bell_path`, the taskbar flash of `window_alert_on_bell`, and the tab's bell mark while kitty has focus. conhost turns parts of a shell's output into stray bells, which would make all three go off on many prompts until they are filtered out.
+- `bell_path` plays WAV files only. A file Windows cannot play, such as an MP3 or a WAV in a format it does not know, gives the default Windows sound. A bell that rings while the file still plays adds no sound.
 - The scrollback pager, `scrollback_pager` and the actions that open it, such as ctrl+shift+h. The pager gets no scrollback, and the default `less` is not on a stock Windows PATH.
 - Fullscreen, the `toggle_fullscreen` action.
 - A size in cells, such as `initial_window_width 100c`, for a window placed across the border of two screens with different scaling, by `remember_window_position`, a session or `--position`. When the window, sized for either screen, would sit mostly on the other, it opens with the columns and lines that other screen's scaling gives, such as about 50 of 100 columns with a 200% screen left of a 100% one.
@@ -89,7 +90,6 @@ kitty.conf options that do nothing or only part of their job on Windows yet.
 - The 6 pixel resize band along the window's edges takes clicks meant for a tab bar at the bottom and for the scrollbar of the rightmost window. A maximized window has no band.
 - Custom pointer images. Every shape name maps to the nearest cursor Windows has.
 - `touch_scroll_multiplier` and `pixel_scroll`. A touchpad scrolls smoothly, by the wheel settings, but not by the pixel.
-- `command_on_bell` runs only while kitty is in the background, for the same stray bells as the bell sound.
 - Remote control from a background process, `remote_control_script`, `launch --type=background --allow-remote-control` and `kitten @ run --allow-remote-control`. The process runs, without a way back to kitty, and has to be something Windows starts by itself, such as an `.exe` or a `.bat`, so a Python or shell script is given with its interpreter.
 - `update_check_interval`.
 - `close_on_child_death`. A window always closes when its shell exits.
@@ -223,7 +223,7 @@ kitty opens files to edit in Notepad.
 
 ## Shells
 
-Windows console programs get a pseudoconsole, which is how a Windows terminal normally talks to a shell. kitty ships Microsoft's standalone ConPTY for it, the one Windows Terminal uses, which passes a program's escapes through untouched, so images from Windows programs such as Neovim reach kitty. If its two files are missing beside `kitty.exe`, or cannot start, kitty falls back to the ConPTY inside Windows, which drops those images.
+Windows console programs get a pseudoconsole, which is how a Windows terminal normally talks to a shell. kitty ships Microsoft's standalone ConPTY for it, the one Windows Terminal uses, which passes a program's escapes through untouched, so images from Windows programs such as Neovim reach kitty. If its two files are missing beside `kitty.exe`, or cannot start, kitty falls back to the ConPTY inside Windows, which drops those images. That one can also ring bells no program rang, so in a window on it a bell makes no sound and no taskbar flash, and marks the tab and runs `command_on_bell` only while kitty is in the background.
 
 MSYS2 and Cygwin shells are detected from their own directory and started through the pty bridge instead, so they run on a genuine Cygwin pty. This is what stops the cursor bouncing and the flicker you otherwise get from conhost redrawing on its own cadence. kitty also copies its terminfo entry into the MSYS2 tree the first time, because the MSYS2 runtime only turns on console support for native Windows programs when it can find the terminfo for `$TERM`.
 

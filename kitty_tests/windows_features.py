@@ -5,18 +5,30 @@ import ctypes
 import io
 import os
 import socket
+import struct
 import subprocess
+import sys
 import tempfile
+import threading
+import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, suppress
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from kitty.constants import kitty_base_dir, kitty_exe
 
-from .base import BaseTest, is_windows
+from .base import BaseTest, is_windows, parse_bytes
 
 only_on_windows = unittest.skipUnless(is_windows, 'checks features that were missing on Windows')
 AF_UNIX = 1  # Winsock's, which CPython does not define on Windows
+
+
+def silent_wav(seconds: float, format_tag: int = 1, bits: int = 16) -> bytes:
+    samples = bytes(int(8000 * seconds) * bits // 8)
+    fmt = struct.pack('<HHIIHH', format_tag, 1, 8000, 1000 * bits, bits // 8, bits)
+    chunks = b'WAVEfmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(samples)) + samples
+    return b'RIFF' + struct.pack('<I', len(chunks)) + chunks
 
 
 class FakeAtexit:
@@ -468,3 +480,188 @@ class WindowsFeaturesTest(BaseTest):
                 os.write(write_fd, b'\x1b[?62;c')
             out += data
         self.assertIn(image, out)
+
+    def test_the_standalone_conpty_sends_nothing_of_its_own(self):
+        # The nudge, the bell filter and the held resize are off on it because
+        # it holds back no prompt after a full screen program and repaints
+        # nothing on a resize, unlike the ConPTY inside Windows, so a new
+        # version of it has to keep to that
+        from kitty import fast_data_types as f
+
+        launcher = os.path.dirname(kitty_exe())
+        for name in ('conpty.dll', 'OpenConsole.exe'):
+            if not os.path.exists(os.path.join(launcher, name)):
+                self.skipTest(f'{name} is not beside kitty.exe, packaging/windows/fetch-conpty.sh puts it there')
+        cmd = os.environ.get('COMSPEC') or 'cmd.exe'
+        read_fd, write_fd, pty_id = f.open_pty(80, 24)
+        self.assertTrue(f.pty_is_on_standalone_conpty(pty_id))
+        env = tuple(f'{k}={v}' for k, v in {**os.environ, 'PROMPT': 'ready$G'}.items())
+        # cmd prints its prompt once the echo has left the alternate screen
+        f.spawn(pty_id, cmd, os.getcwd(), (cmd, '/d', '/k', 'echo \x1b[?1049hfull\x1b[?1049l'), env)
+        out = bytearray()
+        prompted = threading.Event()
+
+        def read() -> None:
+            with suppress(OSError):
+                while data := os.read(read_fd, 4096):
+                    if b'\x1b[6n' in data:
+                        os.write(write_fd, b'\x1b[1;1R')
+                    if b'\x1b[c' in data:
+                        os.write(write_fd, b'\x1b[?62;c')
+                    out.extend(data)
+                    if b'ready>' in out:
+                        prompted.set()
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        try:
+            self.assertTrue(prompted.wait(10), f'no prompt without typing: {bytes(out)!r}')
+            time.sleep(0.1)
+            before = len(out)
+            f.resize_pty(pty_id, 60, 20)
+            time.sleep(0.3)
+            self.ae(bytes(out[before:]), b'')
+        finally:
+            f.close_pty(pty_id)
+            reader.join(5)
+
+    def test_a_window_knows_when_the_inbox_conhost_is_in_the_way(self):
+        from kitty import child as child_module
+        from kitty.child import Child
+
+        def fork(standalone: bool, bridge: list[str] | None = None, env: dict[str, str] | None = None) -> bool:
+            def open_pty(*a):
+                return *os.pipe(), 0
+
+            c = Child(['prog.exe'], kitty_base_dir, env={'KITTY_WINDOW_ID': '7', **(env or {})})
+            boss = SimpleNamespace(encryption_public_key='key', listening_on='', window_id_map={})
+            f = child_module.fast_data_types
+            with (
+                patch.object(f, 'open_pty', open_pty),
+                patch.object(f, 'spawn', lambda *a: 1234567),
+                patch.object(f, 'pty_is_on_standalone_conpty', lambda pty_id: standalone),
+                patch.object(f, 'get_boss', return_value=boss),
+                patch.object(child_module, 'cygwin_pty_bridge_cmd', lambda exe: bridge),
+            ):
+                c.fork()
+            os.close(c.child_fd)
+            c.child_fd = None
+            os.close(c.windows_write_fd)
+            return c.inbox_conhost
+
+        self.set_options({'shell_integration': frozenset({'disabled'})})
+        self.assertFalse(fork(standalone=True))
+        self.assertTrue(fork(standalone=False), 'kitty fell back to the ConPTY inside Windows')
+        self.assertTrue(fork(standalone=False, bridge=['python.exe', 'pty-bridge.py']), 'Cygwin hosts native programs on it')
+        self.assertFalse(fork(standalone=False, env={'KITTY_KITTEN_NO_PTY': '1'}), 'a kitten over plain pipes has no console')
+
+    def test_only_the_inbox_conhost_gets_a_nudge_after_a_full_screen_program(self):
+        from kitty.window import Window
+
+        for inbox_conhost in (False, True):
+            written: list[bytes] = []
+            w = SimpleNamespace(child=SimpleNamespace(inbox_conhost=inbox_conhost, pty_id=0), write_to_child=written.append)
+            with patch('kitty.window.add_timer', lambda callback, *a: callback(None)):
+                Window.windows_conpty_flush(w)
+            self.ae(written, [b' \x7f'] if inbox_conhost else [])
+
+    def test_bells_count_where_no_inbox_conhost_makes_them_up(self):
+        from kitty.window import Window
+
+        def ring(inbox_conhost: bool, focused: bool, is_active: bool = False, bridge_exe: str = '') -> tuple[bool, bool]:
+            w = SimpleNamespace(
+                child=SimpleNamespace(
+                    inbox_conhost=inbox_conhost, bridge_exe=bridge_exe, foreground_environ={'a': 'b'}, cmdline=['prog'], foreground_cwd=kitty_base_dir),
+                id=7, os_window_id=1, is_active=is_active, needs_attention=False, tabref=lambda: None)
+            with (
+                patch('kitty.window.current_focused_os_window_id', return_value=1 if focused else 2),
+                patch('subprocess.Popen') as popen,
+            ):
+                Window.on_bell(w)
+            return w.needs_attention, popen.called
+
+        self.set_options({'command_on_bell': ['ring']})
+        self.ae(ring(inbox_conhost=False, focused=True), (True, True), 'a tab behind the one in use')
+        self.ae(ring(inbox_conhost=False, focused=True, is_active=True), (False, True), 'the window in use')
+        self.ae(ring(inbox_conhost=True, focused=True), (False, False))
+        self.ae(ring(inbox_conhost=True, focused=True, bridge_exe='zsh.exe'), (True, True), 'a zsh tab behind the one in use')
+        for inbox_conhost in (False, True):
+            self.ae(ring(inbox_conhost, focused=False), (True, True))
+
+    def test_real_bells_sound_and_flash(self):
+        from kitty.window import Window
+
+        self.set_options()
+        for inbox_conhost, bridge_exe in ((False, ''), (True, ''), (True, 'zsh.exe')):
+            rung: list[int] = []
+            w = SimpleNamespace(id=7, child=SimpleNamespace(inbox_conhost=inbox_conhost, bridge_exe=bridge_exe), os_window_id=1, is_active=True)
+            with patch('kitty.window.ring_window_bell', rung.append), patch('kitty.window.current_focused_os_window_id', return_value=1):
+                Window.on_bell(w)
+            self.ae(rung, [] if inbox_conhost and not bridge_exe else [7])
+
+    def ring_bell_path(self, path: str | None, times: int, wait_for_each: bool = True) -> tuple[int, int]:
+        # Returns how many of the bells played the file and how many the default
+        # sound, which is counted here instead of rung. A running kitty's main
+        # loop keeps the GIL, so this keeps it too, from the first bell to the
+        # last sound.
+        from kitty.fast_data_types import ring_bell, test_bell_path
+
+        hold_gil = ctypes.PyDLL('kernel32').Sleep
+        played = default = 0
+
+        def wait_for(bells: int, seconds: float) -> None:
+            nonlocal played, default
+            end = time.monotonic() + seconds
+            while played + default < bells and time.monotonic() < end:
+                hold_gil(10)
+                p, d = test_bell_path(True)
+                played += p
+                default += d
+
+        self.set_options({'bell_path': path})
+        switch_interval = sys.getswitchinterval()
+        sys.setswitchinterval(1000)
+        test_bell_path(True)
+        try:
+            for i in range(times):
+                hold_gil(110)  # kitty rings at most every 100 ms
+                ring_bell()
+                if wait_for_each:
+                    wait_for(i + 1, 10)
+            if not wait_for_each:
+                wait_for(times, 3)
+        finally:
+            sys.setswitchinterval(switch_interval)
+            test_bell_path(False)
+        return played, default
+
+    def test_a_bell_path_windows_cannot_play_rings_the_default_sound(self):
+        self.ae(self.ring_bell_path(None, 2), (0, 2), 'no bell_path')
+        with tempfile.TemporaryDirectory() as tdir:
+
+            def sound_file(name: str, data: bytes) -> str:
+                with open(os.path.join(tdir, name), 'wb') as f:
+                    f.write(data)
+                return f.name
+
+            for path in (
+                os.path.join(tdir, 'missing.wav'), tdir, sound_file('bell.ogg', b'OggS' + bytes(500)), sound_file('cut-short.wav', b'RIFF'),
+                sound_file('float64.wav', silent_wav(0.05, 3, 64)), sound_file('flac.wav', silent_wav(0.05, 0xF1AC)),
+            ):
+                self.ae(self.ring_bell_path(path, 2), (0, 2), path)
+
+    @unittest.skipUnless(is_windows and ctypes.WinDLL('winmm').waveOutGetNumDevs(), 'no sound device')
+    def test_every_bell_plays_bell_path_but_they_do_not_queue_up(self):
+        with tempfile.TemporaryDirectory() as tdir:
+            path = os.path.join(tdir, 'bell-\u00e9\u732b.wav')
+            with open(path, 'wb') as f:
+                f.write(silent_wav(0.4))
+            self.ae(self.ring_bell_path(path, 3), (3, 0))
+            self.ae(self.ring_bell_path(path, 3, wait_for_each=False), (1, 0), 'bells while the first still sounds')
+
+    def test_the_standalone_conptys_first_sequence_is_no_error(self):
+        # It asks the terminal to restore its window as it starts, CSI 1 t,
+        # which logged a parse error for every new window
+        reported = []
+        parse_bytes(self.create_screen(), b'\x1b[1t', lambda *a: reported.append(a))
+        self.assertFalse([a for a in reported if 'error' in a], reported)

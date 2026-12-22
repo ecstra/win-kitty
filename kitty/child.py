@@ -551,6 +551,11 @@ class Child:
     # bridge that runs a Cygwin shell, and whether the window's shell is at its
     # prompt, which stands in for the foreground process group Windows lacks
     pty_id: int = -1
+    # Whether the ConPTY inside Windows can stand between a program in this
+    # window and kitty. Its conhost keeps a screen of its own, which it repaints
+    # when it likes, holds a prompt back until input arrives and rings bells no
+    # program rang. The standalone ConPTY and plain pipes do none of that.
+    inbox_conhost: bool = False
     bridge_exe: str = ''
     root_behind_bridge: int | None = None
     screen_at_prompt: Callable[[], bool] | None = None
@@ -920,8 +925,13 @@ class Child:
             use_pty = False
             resize_with_escape = True
             self.bridge_exe = exe
-        self.uses_conpty = use_pty
         read_fd, write_fd, pty_id = fast_data_types.open_pty(cols, rows, use_pty, resize_with_escape)  # ty: ignore[unresolved-attribute]
+        if use_pty:
+            self.inbox_conhost = not fast_data_types.pty_is_on_standalone_conpty(pty_id)  # ty: ignore[unresolved-attribute]
+        else:
+            # Cygwin hosts the native programs run on its pty on a hidden ConPTY,
+            # the one inside Windows
+            self.inbox_conhost = bool(self.bridge_exe)
         cwd = self.cwd or os.getcwd()
         if not os.path.isdir(cwd):
             # CreateProcessW fails with ERROR_DIRECTORY (WinError 267) when the cwd

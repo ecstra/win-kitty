@@ -90,6 +90,7 @@ from .fast_data_types import (
     pt_to_px,
     remove_timer,
     replace_c0_codes_except_nl_space_tab,
+    ring_window_bell,
     set_redirect_keys_to_overlay,
     set_window_logo,
     set_window_padding,
@@ -1793,11 +1794,17 @@ class Window:
         self.screen.send_escape_code_to_child(ESC_CSI, da1(get_options()))
 
     def on_bell(self) -> None:
+        # The conhost of the ConPTY inside Windows can turn parts of a shell's
+        # output into stray bells, so in a window on it there is no sound or
+        # flash and the command waits for kitty to be in the background, as the
+        # tab mark below does, rather than running on every prompt. A Cygwin
+        # shell on the pty bridge writes straight to kitty, so its bells are real.
+        stray_bells = self.child.inbox_conhost and not self.child.bridge_exe
+        if is_windows and not stray_bells:
+            ring_window_bell(self.id)
         cb = get_options().command_on_bell
-        # conhost turns parts of a shell's output into stray bells, so on Windows
-        # the command waits for kitty to be in the background, as the tab mark
-        # below does, rather than running on every prompt
-        if cb and cb != ['none'] and not (is_windows and self.os_window_id == current_focused_os_window_id()):
+        stray_bells = stray_bells and self.os_window_id == current_focused_os_window_id()
+        if cb and cb != ['none'] and not stray_bells:
             import shlex
             import subprocess
 
@@ -1820,8 +1827,8 @@ class Window:
         # which requires both that it be the active window and that its OS
         # window have keyboard focus. Attention is cleared when the window gains focus.
         if not self.is_active or self.os_window_id != current_focused_os_window_id():
-            if is_windows and self.os_window_id == current_focused_os_window_id():
-                # conhost (ConPTY) generates spurious bells that a POSIX pty does
+            if stray_bells:
+                # Such a conhost generates spurious bells that a POSIX pty does
                 # not -- e.g. the shell beeping on leftover mouse-tracking events
                 # after a full-screen kitten (whose mode-restore conhost mangles),
                 # or artifacts of the kitten's exit query-roundtrip. Do not raise a
@@ -1886,13 +1893,15 @@ class Window:
         # A bare Backspace bells in zsh (backward-delete-char on an empty prompt),
         # which shows up as a spurious taskbar/tab notification, so send a space
         # then a Backspace instead: a net-zero edit (insert a char, delete it)
-        # that never bells and works across shells. Only meaningful on Windows.
-        if getattr(self.child, 'pty_id', None) is None:
-            return
+        # that never bells and works across shells.
         # This also applies to Cygwin pty bridge windows: a native full-screen
         # program (like a kitten) runs there inside a Cygwin-managed hidden
         # ConPTY, whose conhost withholds the shell's post-exit redraw the same
-        # way until input arrives.
+        # way until input arrives. The standalone ConPTY withholds nothing, and
+        # there the space would reach a program that has the screen back, such as
+        # one that ran an editor.
+        if not self.child.inbox_conhost:
+            return
 
         def nudge(timer_id: int | None = None) -> None:
             self.write_to_child(b' \x7f')
