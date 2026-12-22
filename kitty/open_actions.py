@@ -134,10 +134,9 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
     if mc.type == 'path':
         import fnmatch
 
-        path = unquoted_path.lower()
         try:
-            # On Windows the path of a file URL, /c:/x, matches as well as c:/x
-            return fnmatch.fnmatchcase(path, mc.value) or (path[1:3] == ':/' and fnmatch.fnmatchcase(f'/{path}', mc.value))
+            # On Windows also as the URL has it, /c:/x or the /c/x of MSYS2, for c:/x
+            return any(fnmatch.fnmatchcase(x.lower(), mc.value) for x in (unquoted_path, unquote(purl.path)))
         except Exception:
             return False
 
@@ -175,10 +174,12 @@ def windows_path_from_url_path(path: str) -> str:
 
 
 def actions_for_url_from_list(url: str, actions: Iterable[OpenAction], for_launch: bool = False) -> Iterator[KeyAction]:
+    may_be_posix = True
     if is_windows and not re.match(r'[a-zA-Z][a-zA-Z0-9+.-]+:|[a-zA-Z]://', url):
         # No protocol, so a path as Windows writes it, whose drive letter
         # urlparse takes for one and whose name it cuts at a # or a ?
-        path = windows_path_from_url_path(url) if url.startswith('/') else url.replace('\\', '/')
+        may_be_posix = url.startswith('/')
+        path = windows_path_from_url_path(url) if may_be_posix else url.replace('\\', '/')
         purl = ParseResult('file', '', path, '', '', '')
     else:
         try:
@@ -189,12 +190,14 @@ def actions_for_url_from_list(url: str, actions: Iterable[OpenAction], for_launc
         if is_windows and purl.scheme == 'file':
             if purl.netloc.lower() in ('', 'localhost', get_hostname().lower()):
                 path = windows_path_from_url_path(path)
+            elif re.fullmatch(r'[a-zA-Z]:', purl.netloc):  # file://C:/x
+                path = purl.netloc + path
             elif for_launch:
                 # Windows writes a share so. In a link a program printed, it is
                 # a file on the machine that program runs on.
                 path = f'//{unquote(purl.netloc)}{path}'
     file_path = path
-    if is_windows and purl.scheme == 'file' and not re.match(r'/(?!/)', path):
+    if is_windows and purl.scheme == 'file' and not (may_be_posix and re.match(r'/(?!/)', path)):
         file_path = path.replace('/', '\\')
     up = purl.path
     netloc = unquote(purl.netloc) if purl.netloc else ''

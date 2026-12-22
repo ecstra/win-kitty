@@ -732,6 +732,14 @@ class WindowsFeaturesTest(BaseTest):
             self.skipTest('needs the python and bash packages of MSYS2')
         return cmd[0], cmd[1], bash.replace('\\', '/')
 
+    def test_the_pty_bridge_runs_a_shell_named_without_exe(self):
+        from kitty.child import cygwin_pty_bridge_cmd
+
+        _, _, bash = self.msys2_bridge()
+        for name in (bash, bash.removesuffix('.exe'), bash.removesuffix('.exe').replace('/', '\\')):
+            self.assertIsNotNone(cygwin_pty_bridge_cmd(name), name)
+        self.assertIsNone(cygwin_pty_bridge_cmd(bash.replace('bash', 'no-such-shell')))
+
     def test_the_process_the_pty_bridge_forks_still_has_its_pipes(self):
         # Without them it closed whatever had taken their numbers as it turned
         # into the shell, now and then something the shell needs to start, and

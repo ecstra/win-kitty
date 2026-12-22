@@ -91,6 +91,10 @@ action launch other $FILE_PATH $FILE
             ('file:///c/Users/me/notes.txt', 'local', r'C:\Users\me\notes.txt', 'notes.txt', ''),
             (f'file://{socket.gethostname()}/c/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
             ('file://elsewhere/c/Users/me/a.txt', 'other', '/c/Users/me/a.txt', 'a.txt'),
+            (r'\Users\me\a.txt', 'other', r'\Users\me\a.txt', 'a.txt'),
+            ('/c/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
+            ('/home/me/a.txt', 'other', '/home/me/a.txt', 'a.txt'),
+            ('file://C:/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
         ):
             with self.subTest(url=url):
                 acts = tuple(actions_for_url(url, spec))
@@ -98,6 +102,11 @@ action launch other $FILE_PATH $FILE
         for pattern in ('/c:/projects/*', 'c:/projects/*'):
             acts = tuple(actions_for_url('file:///C:/projects/x.txt', f'protocol file\npath {pattern}\naction launch matched\n'))
             self.ae([a.args for a in acts], [('matched',)], pattern)
+        # As MSYS2 and Cygwin programs print a link, and as Windows has the path
+        for url in ('file:///c/projects/x.txt', 'file:///cygdrive/c/projects/x.txt'):
+            for pattern in (url[len('file://') :].replace('x.txt', '*'), 'c:/projects/*'):
+                acts = tuple(actions_for_url(url, f'protocol file\npath {pattern}\naction launch matched\n'))
+                self.ae([a.args for a in acts], [('matched',)], (url, pattern))
 
     @unittest.skipUnless(is_windows, 'Windows paths')
     def test_kitty_open_hands_the_editor_the_file(self):
@@ -113,6 +122,8 @@ action launch other $FILE_PATH $FILE
                 '//server/share/a.txt': r'\\server\share\a.txt',
                 'file://server/share/a%20b.txt': r'\\server\share\a b.txt',
                 'file://localhost/C:/a/b.txt': r'C:\a\b.txt',
+                'file://C:/a/b.txt': r'C:\a\b.txt',
+                r'\a\b.txt': r'\a\b.txt',
             }.items():
                 with (
                     self.subTest(editor=editor, url=url),
