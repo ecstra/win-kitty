@@ -700,6 +700,8 @@ os.replace(path + '.new', path)
             'held window, without the extension': lambda script, *a: in_a_window(script.removesuffix('.cmd'), *a, hold=True),
             'by name': lambda script, cwd, wrote: open_cmd(['ed.cmd'], names, cwd=kitty_base_dir),
             'by name without the extension': lambda script, cwd, wrote: open_cmd(['ed'], names, cwd=kitty_base_dir),
+            'by path without the extension': lambda script, cwd, wrote: open_cmd([script[:-4].replace('/', '\\')], names, cwd=cwd),
+            'by path with slashes without the extension': lambda script, cwd, wrote: open_cmd([script[:-4].replace('\\', '/')], names, cwd=cwd),
             'with a trailing dot': lambda script, cwd, wrote: open_cmd([f'{script}.'], names, cwd=cwd),
         }.items():
             with self.subTest(way=way), self.batch_file(
@@ -802,6 +804,55 @@ os.replace(path + '.new', path)
             while not any(map(os.path.exists, rang)) and time.monotonic() < end:
                 time.sleep(0.01)
             self.ae([os.path.exists(x) for x in rang], [True, False])
+
+    @contextmanager
+    def kitty_in_folder(self, folder: str, path_folder: str):
+        # As when kitty is started in it. Some shells keep programs from being
+        # looked for in the current folder, which Windows does otherwise.
+        cwd = os.getcwd()
+        with patch.dict(os.environ, {'PATH': f'{path_folder}{os.pathsep}{os.environ["PATH"]}'}):
+            os.environ.pop('NoDefaultCurrentDirectoryInExePath', None)
+            os.chdir(folder)
+            try:
+                yield
+            finally:
+                os.chdir(cwd)
+
+    def test_batch_files_do_not_stand_in_for_programs_windows_finds(self):
+        from kitty.utils import windows_popen
+
+        def hostname() -> bytes:
+            return windows_popen(['hostname'], stdout=subprocess.PIPE).communicate(timeout=20)[0]
+
+        expected = hostname()
+        self.assertTrue(expected.strip())
+        with self.batch_file('') as (tdir, script), self.kitty_in_folder(tdir, tdir):
+            for ext in ('cmd', 'bat'):
+                with open(os.path.join(tdir, f'hostname.{ext}'), 'w') as f:
+                    f.write('@echo the wrong one\n')
+            self.ae(hostname(), expected)
+
+    def test_batch_files_from_the_folder_kitty_started_in_do_not_run_by_name(self):
+        from kitty.utils import open_cmd
+        from kitty.window import Window
+
+        body = '@echo ran>"%~dp0which.txt"\n'
+        with self.batch_file(body) as (on_path, _), self.batch_file(body) as (here, _):
+            ran = [os.path.join(x, 'which.txt') for x in (on_path, here)]
+            with self.kitty_in_folder(here, on_path):
+                for name in ('ed.cmd', 'ed'):
+                    w = SimpleNamespace(
+                        child=SimpleNamespace(inbox_conhost=False, bridge_exe='', foreground_environ=dict(os.environ), cmdline=['prog'], foreground_cwd=here),
+                        id=7, os_window_id=1, is_active=True, needs_attention=False, tabref=lambda: None)
+                    self.set_options({'command_on_bell': [name]})
+                    for run in (lambda: open_cmd([name]), lambda w=w: Window.on_bell(w)):
+                        with patch('kitty.window.current_focused_os_window_id', return_value=1):
+                            run()
+                        end = time.monotonic() + 10
+                        while not any(map(os.path.exists, ran)) and time.monotonic() < end:
+                            time.sleep(0.01)
+                        self.ae([os.path.exists(x) for x in ran], [True, False], name)
+                        os.remove(ran[0])
 
     def test_a_batch_file_as_launch_wrapper_is_not_the_windows_shell(self):
         # New windows open in the folder of the shell, and it is no background program

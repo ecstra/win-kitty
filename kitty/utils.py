@@ -300,18 +300,31 @@ def batch_file_command_line(exe: str, args: Iterable[str]) -> tuple[str, str] | 
 
 
 def windows_popen(cmd: Sequence[str], **kw: Any) -> 'PopenType[bytes]':
+    import shutil
     import subprocess
 
     # preexec_fn and pass_fds raise on Windows, where there are no inherited
     # signal handlers to reset and descriptors reach the child as its standard
     # handles. CREATE_NO_WINDOW keeps a console program from flashing a window.
     kw['creationflags'] = subprocess.CREATE_NO_WINDOW  # ty: ignore[unresolved-attribute]
-    if batch := batch_file_command_line(which(cmd[0]) or cmd[0], cmd[1:]):
-        return subprocess.Popen(batch[1], executable=batch[0], **kw)
-    if cmd[0].rstrip('. ').lower().endswith(('.cmd', '.bat')):
-        # Popen looks in more folders and would start one it finds there unquoted
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), cmd[0])
-    return subprocess.Popen(cmd, **kw)
+    name = cmd[0]
+    failure: OSError = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), name)
+    if not name.rstrip('. ').lower().endswith(('.cmd', '.bat')):
+        try:
+            return subprocess.Popen(cmd, **kw)
+        except OSError as err:
+            # Windows adds only .exe to a name, and VS Code's bin/code, which is
+            # no program, sits beside its code.cmd
+            if getattr(err, 'winerror', 0) not in (2, 193):  # not found, not a program
+                raise
+            failure = err
+    # A name alone is not looked for in the current folder, whose files can be anyone's
+    folders = [''] if os.path.dirname(name) else filter(None, os.environ.get('PATH', '').split(os.pathsep))
+    for folder in folders:
+        path = os.path.join(folder, name)
+        if batch := batch_file_command_line(shutil.which(path) or path, cmd[1:]):
+            return subprocess.Popen(batch[1], executable=batch[0], **kw)
+    raise failure
 
 
 def open_cmd(

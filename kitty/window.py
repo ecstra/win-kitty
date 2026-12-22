@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPL v3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
+import errno
 import json
 import os
 import re
@@ -113,7 +114,6 @@ from .terminfo import get_capabilities
 from .types import CloseEvent, MouseEvent, NeighborsMap, OverlayType, WindowGeometry, ac, run_once
 from .typing_compat import BossType, ChildType, EdgeLiteral, TabType, TypedDict
 from .utils import (
-    batch_file_command_line,
     color_as_int,
     docs_url,
     is_same_executable,
@@ -132,7 +132,6 @@ from .utils import (
     sanitize_title,
     sanitize_url_for_display_to_user,
     shlex_split,
-    which,
     windows_popen,
 )
 
@@ -2269,11 +2268,14 @@ class Window:
                 notify(self, opts, nm)
                 self.screen.bell()
             elif action == 'command':
-                cmdline = self.last_cmd_cmdline
-                if is_windows and batch_file_command_line(which(notify_cmdline[0]) or notify_cmdline[0], ()):
-                    # These cannot be given a line end
-                    cmdline = ' '.join(cmdline.splitlines())
-                open_cmd([x.replace('%c', cmdline).replace('%s', exit_status) for x in notify_cmdline])
+                args = [x.replace('%c', self.last_cmd_cmdline).replace('%s', exit_status) for x in notify_cmdline]
+                try:
+                    open_cmd(args)
+                except OSError as err:
+                    if not is_windows or err.errno != errno.EINVAL:
+                        raise
+                    # A .cmd or .bat file cannot be given a line end
+                    open_cmd([' '.join(x.splitlines()) for x in args])
             else:
                 raise ValueError(f'Unknown action in option `notify_on_cmd_finish`: {action}')
 
