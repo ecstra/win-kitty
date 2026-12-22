@@ -555,6 +555,46 @@ class WindowsFeaturesTest(BaseTest):
         self.assertTrue(fork(standalone=False, bridge=['python.exe', 'pty-bridge.py']), 'Cygwin hosts native programs on it')
         self.assertFalse(fork(standalone=False, env={'KITTY_KITTEN_NO_PTY': '1'}), 'a kitten over plain pipes has no console')
 
+    def test_a_program_that_cannot_start_says_why_in_its_window(self):
+        from kitty import child as child_module
+        from kitty.child import Child
+
+        f = child_module.fast_data_types
+        boss = SimpleNamespace(encryption_public_key='key', listening_on='', window_id_map={})
+        self.set_options({'shell_integration': frozenset({'disabled'})})
+        pty_ids = set()
+
+        def output_of(exe: str) -> str:
+            c = Child([exe, 'an argument'], kitty_base_dir, env={'KITTY_WINDOW_ID': '7'})
+            with patch.object(f, 'get_boss', return_value=boss):
+                c.fork()
+            pty_ids.add(c.pty_id)
+            out, end = b'', time.monotonic() + 10
+            while b'Enter' not in out and time.monotonic() < end:
+                with suppress(BlockingIOError):
+                    if not (data := os.read(c.child_fd, 65536)):
+                        break
+                    out += data
+                time.sleep(0.01)
+            os.write(c.windows_write_fd, b'\r')
+            f.close_pty(c.pty_id)
+            for fd in (c.child_fd, c.windows_write_fd):
+                os.close(fd)
+            c.child_fd = None
+            return out.decode()
+
+        with tempfile.TemporaryDirectory() as tdir:
+            text_file = os.path.join(tdir, 'notes.txt')
+            with open(text_file, 'w') as t:
+                t.write('not a program')
+            for exe, error in (('no-such-program-xyz', 2), (os.path.join(tdir, 'missing', 'prog.exe'), 3), (text_file, 193)):
+                out = output_of(exe)
+                self.assertIn('Failed to launch child', out)
+                reason = ctypes.FormatError(error).rstrip('.').replace('%1', os.path.basename(exe))
+                self.assertIn(f'{exe}\r\nWith error: {reason}\r\n', out, 'each line starts at the left edge')
+                self.assertIn('Enter', out, 'waits for a key')
+        self.ae(len(pty_ids), 1, 'the pty of the program that did not start was let go')
+
     def test_only_the_inbox_conhost_gets_a_nudge_after_a_full_screen_program(self):
         from kitty.window import Window
 

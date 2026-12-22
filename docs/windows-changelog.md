@@ -13,6 +13,8 @@ Based on kitty 0.51.1.
 - kitty started from a terminal no longer prints an error there each time a window opens with PowerShell, cmd or another Windows program.
 - A window with an MSYS2 or Cygwin shell, such as zsh, no longer closes now and then right as it opens.
 - Letters outside ASCII work on kitty's command line, so Open in kitty opens a folder such as `Données` instead of doing nothing. kitty also finds its config folder when the name of your Windows account folder has such a letter.
+- A program that does not exist or cannot start, from the command line, `launch` or a session, opens a window that says why, as on Linux. kitty no longer quits or fails the launch over it.
+- kitty's error windows no longer show each line further to the right than the last.
 
 ## 0.51.1-win.2 (2026-12-17)
 
