@@ -12,6 +12,7 @@ Based on kitty 0.51.1.
 - kitty no longer types a space and a Backspace into PowerShell, cmd or another Windows program after a full screen program closes, which could reach a program that had opened an editor.
 - kitty started from a terminal no longer prints an error there each time a window opens with PowerShell, cmd or another Windows program.
 - A window with an MSYS2 or Cygwin shell, such as zsh, no longer closes now and then right as it opens.
+- Letters outside ASCII work on kitty's command line, so Open in kitty opens a folder such as `Données` instead of doing nothing. kitty also finds its config folder when the name of your Windows account folder has such a letter.
 
 ## 0.51.1-win.2 (2026-12-17)
 

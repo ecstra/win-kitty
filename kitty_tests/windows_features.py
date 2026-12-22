@@ -659,6 +659,24 @@ class WindowsFeaturesTest(BaseTest):
             self.ae(self.ring_bell_path(path, 3), (3, 0))
             self.ae(self.ring_bell_path(path, 3, wait_for_each=False), (1, 0), 'bells while the first still sounds')
 
+    def test_letters_outside_ascii_reach_kitty(self):
+        # Windows gives a program its arguments and environment in the ANSI code
+        # page unless it asks for UTF-8, which lost some letters and made kitty
+        # stop on others, so Open in kitty did nothing for some folders
+        names = ['Donn\u00e9es', '\u65e5\u672c\u8a9e', '\U0001f431 a b"c\\']
+        env = {**os.environ, 'KITTY_CONFIG_DIRECTORY': 'C:/Users/Jos\u00e9 \u65e5/kitty'}
+
+        def run(*args: str) -> str:
+            cp = subprocess.run([kitty_exe(), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            return cp.stdout.decode('utf-8', 'backslashreplace').replace('\r\n', '\n')
+
+        self.ae(run('+runpy', 'import sys; print(ascii(sys.argv[1:]))', *names).strip(), ascii(names))
+        launcher = run('+testing-launcher-code', '--title', names[1], '--directory', names[0]).splitlines()
+        for line in (f'title: {names[1]}', f'directory: {names[0]}'):
+            self.assertIn(line, launcher)
+        config_dir = run('+runpy', 'from kitty.constants import config_dir; print(ascii(config_dir.replace(chr(92), chr(47))))')
+        self.ae(config_dir.strip(), ascii(env['KITTY_CONFIG_DIRECTORY']))
+
     def msys2_bridge(self) -> tuple[str, str, str]:
         # MSYS2's Python and bash, beside the UCRT64 Python that runs the tests, and the bridge
         from kitty.child import cygwin_pty_bridge_cmd
