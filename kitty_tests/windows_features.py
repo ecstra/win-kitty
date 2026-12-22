@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import wave
 from contextlib import redirect_stdout, suppress
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -589,6 +590,49 @@ class WindowsFeaturesTest(BaseTest):
             with patch('kitty.window.ring_window_bell', rung.append), patch('kitty.window.current_focused_os_window_id', return_value=1):
                 Window.on_bell(w)
             self.ae(rung, [] if inbox_conhost and not bridge_exe else [7])
+
+    def test_a_bell_path_windows_cannot_play_rings_the_default_sound(self):
+        from kitty.fast_data_types import ring_bell
+
+        winmm = ctypes.WinDLL('winmm')
+        winmm.PlaySoundW.argtypes = ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_uint32
+        winmm.waveOutGetVolume.argtypes = ctypes.c_void_p, ctypes.c_void_p
+        winmm.waveOutSetVolume.argtypes = ctypes.c_void_p, ctypes.c_uint32
+        SND_ASYNC, SND_NODEFAULT, SND_NOSTOP, SND_ALIAS, SND_FILENAME = 0x1, 0x2, 0x10, 0x10000, 0x20000
+        volume = ctypes.c_uint32()
+        if not winmm.waveOutGetNumDevs() or winmm.waveOutGetVolume(None, ctypes.byref(volume)):
+            self.skipTest('no sound device')
+
+        with tempfile.TemporaryDirectory() as tdir:
+            silent, ogg = os.path.join(tdir, 'silent.wav'), os.path.join(tdir, 'bell.ogg')
+            with wave.open(silent, 'wb') as f:
+                f.setnchannels(1), f.setsampwidth(2), f.setframerate(8000)
+                f.writeframes(bytes(160))
+            with open(ogg, 'wb') as f:
+                f.write(b'OggS' + bytes(500))
+
+            def makes_a_sound(ring) -> bool:
+                # SND_NOSTOP refuses while another sound of this process plays,
+                # but asked before that sound has started it cancels it
+                for wait in (0.25, 0.5, 1):
+                    ring()
+                    time.sleep(wait)
+                    playing = not winmm.PlaySoundW(silent, None, SND_FILENAME | SND_NODEFAULT | SND_NOSTOP)
+                    winmm.PlaySoundW(None, None, 0)
+                    if playing:
+                        return True
+                return False
+
+            winmm.waveOutSetVolume(None, 0)
+            try:
+                if not makes_a_sound(lambda: winmm.PlaySoundW('SystemDefault', None, SND_ALIAS | SND_NODEFAULT | SND_ASYNC)):
+                    self.skipTest('Windows is set to no default sound')
+                for path in (ogg, os.path.join(tdir, 'missing.wav')):
+                    self.set_options({'bell_path': path})
+                    self.assertTrue(makes_a_sound(ring_bell), path)
+            finally:
+                winmm.PlaySoundW(None, None, 0)
+                winmm.waveOutSetVolume(None, volume.value)
 
     def test_the_standalone_conptys_first_sequence_is_no_error(self):
         # It asks the terminal to restore its window as it starts, CSI 1 t,

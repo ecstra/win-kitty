@@ -3219,12 +3219,14 @@ ring_audio_bell(OSWindow *w) {
     cocoa_system_beep(OPT(bell_path));
 #elif defined(_WIN32)
     (void)w;
-    // Both only start the sound. PlaySoundW plays WAV files alone.
+    // Both only start the sound. PlaySoundW plays WAV files alone, and says yes
+    // before it opens the file, so for one that is missing or no WAV it is left
+    // to play the default sound itself.
     bool playing = false;
     if (OPT(bell_path)) {
         wchar_t path[MAX_PATH * 4];
         playing = MultiByteToWideChar(CP_UTF8, 0, OPT(bell_path), -1, path, arraysz(path)) > 0 &&
-            PlaySoundW(path, NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+            PlaySoundW(path, NULL, SND_FILENAME | SND_ASYNC);
     }
     if (!playing) MessageBeep(MB_OK);
 #else
