@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"testing"
 )
 
@@ -35,6 +36,27 @@ func TestAskpassKnowsItsOwnSSH(t *testing.T) {
 	}
 	if is_own_ssh([]string{"ssh", "--", "me@dev"}, nil) {
 		t.Fatalf("matched with nothing to match")
+	}
+}
+
+func TestAskpassKnowsEverySSHTheKittenStarts(t *testing.T) {
+	sharing := []string{"-o", "ControlMaster=auto", "-o", "ControlPath=/run/kssh"}
+	for _, ssh_args := range [][]string{nil, {"-p", "2202"}, {"-J", "jumpbox", "-F", "my config"}} {
+		for _, has_remote_args := range []bool{false, true} {
+			cmd, insertion_point, own := ssh_command(ssh_args, "me@dev", has_remote_args)
+			shared := slices.Insert(slices.Clone(cmd), insertion_point, sharing...)
+			master := slices.Concat(cmd[:insertion_point], sharing, []string{"-N", "-f", "--", "me@dev"})
+			for _, started := range [][]string{cmd, shared, master, append(slices.Clone(shared), "exec", "sh", "-c", "script")} {
+				if !is_own_ssh(started, own) {
+					t.Fatalf("%#v is not known by %#v", started, own)
+				}
+			}
+			for _, jump := range [][]string{{SSHExe(), "-W", "[dev]:22", "jumpbox"}, append([]string{SSHExe(), "-W", "dev:22", "jumpbox"}, ssh_args...)} {
+				if is_own_ssh(jump, own) {
+					t.Fatalf("%#v is taken for the kitten's own by %#v", jump, own)
+				}
+			}
+		}
 	}
 }
 

@@ -700,6 +700,20 @@ func change_colors(host_opts *Config) (ans string, err error) {
 	return "\033[#P" + dcs, nil
 }
 
+// The command line of the ssh the kitten runs, which every other ssh it runs
+// starts and ends like, with more options at insertion_point. own is what they
+// have in common, by which the askpass knows them, see is_own_ssh.
+func ssh_command(ssh_args []string, hostname string, has_remote_args bool) (cmd []string, insertion_point int, own []string) {
+	// In ssh CLI parsing first -o wins
+	cmd = append([]string{SSHExe(), "-o", "RemoteCommand=none"}, ssh_args...)
+	if !has_remote_args {
+		cmd = append(cmd, "-t")
+	}
+	insertion_point = len(cmd)
+	cmd = append(cmd, "--", hostname)
+	return cmd, insertion_point, slices.Clone(cmd[1:])
+}
+
 func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channel <-chan *SSHConfig) (rc int, err error) {
 	go shell_integration.Data()
 	go RelevantKittyOpts()
@@ -709,16 +723,9 @@ func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channe
 			_ = data_shm.Unlink()
 		}
 	}()
-	// In ssh CLI parsing first -o wins
-	cmd := []string{SSHExe(), "-o", "RemoteCommand=none"}
-	cmd = append(cmd, ssh_args...)
 	cd := connection_data{remote_args: server_args[1:]}
 	hostname := server_args[0]
-	if len(cd.remote_args) == 0 {
-		cmd = append(cmd, "-t")
-	}
-	insertion_point := len(cmd)
-	cmd = append(cmd, "--", hostname)
+	cmd, insertion_point, own_ssh := ssh_command(ssh_args, hostname, len(cd.remote_args) > 0)
 	uname, hostname_for_match := get_destination(hostname)
 	overrides, literal_env, err := parse_kitten_args(found_extra_args, uname, hostname_for_match)
 	if err != nil {
@@ -761,7 +768,7 @@ func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channe
 	use_kitty_askpass := host_opts.Askpass == Askpass_native || (host_opts.Askpass == Askpass_unless_set && os.Getenv("SSH_ASKPASS") == "")
 	need_to_request_data := true
 	if use_kitty_askpass {
-		need_to_request_data = set_askpass(hostname_for_match, uname, overrides, utils.Concat(cmd[1:insertion_point], []string{"--", hostname}))
+		need_to_request_data = set_askpass(hostname_for_match, uname, overrides, own_ssh)
 	}
 	master_is_functional := func() bool {
 		if master_checked {

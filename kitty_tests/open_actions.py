@@ -107,6 +107,25 @@ action launch other $FILE_PATH $FILE
             for pattern in (url[len('file://') :].replace('x.txt', '*'), 'c:/projects/*'):
                 acts = tuple(actions_for_url(url, f'protocol file\npath {pattern}\naction launch matched\n'))
                 self.ae([a.args for a in acts], [('matched',)], (url, pattern))
+        # The same file matches however it is named, and no other does
+        for url, pattern, matches in (
+            (r'C:\projects\x.txt', '/c:/projects/*', True),
+            (r'file:///C:\projects\x.txt', '/c:/projects/*', True),
+            ('/C:/projects/x.txt', '/c:/projects/*', True),
+            ('/c/projects/x.txt', '/c/projects/*', True),
+            ('file://C:/projects/x.txt', 'c:/projects/*', True),
+            (r'C:\my%20files\x.txt', 'c:/my%20files/*', True),
+            (r'C:\my%20files\x.txt', 'c:/my files/*', False),
+            (r'C:\my%20files\x.txt', '/c:/my files/*', False),
+            ('file:///C:/my%20files/x.txt', 'c:/my files/*', True),
+            (r'sub\x.txt', 'sub/*', True),
+            (r'sub\x.txt', '/sub/*', False),
+            ('https://example.com/a/b', '/a/*', True),
+            ('https://example.com/a/b', '//a/*', False),
+            ('https://example.com/a/b', 'https://*', False),
+        ):
+            acts = tuple(actions_for_url(url, f'path {pattern}\naction launch matched\n'))
+            self.ae([a.args for a in acts], [('matched',)] if matches else [], (url, pattern))
 
     @unittest.skipUnless(is_windows, 'Windows paths')
     def test_kitty_open_hands_the_editor_the_file(self):
@@ -123,6 +142,8 @@ action launch other $FILE_PATH $FILE
                 'file://server/share/a%20b.txt': r'\\server\share\a b.txt',
                 'file://localhost/C:/a/b.txt': r'C:\a\b.txt',
                 'file://C:/a/b.txt': r'C:\a\b.txt',
+                r'file://C:\a\b.txt': r'C:\a\b.txt',
+                r'file:///C:\a\b.txt': r'C:\a\b.txt',
                 r'\a\b.txt': r'\a\b.txt',
             }.items():
                 with (

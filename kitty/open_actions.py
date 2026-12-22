@@ -80,10 +80,12 @@ def parse(lines: Iterable[str]) -> Iterator[OpenAction]:
             yield OpenAction(mc, tuple(actions))
 
 
+def is_file_url(url: str) -> bool:
+    return url[:5].lower() == 'file:'
+
+
 def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc: MatchCriteria) -> bool:
     if mc.type == 'url':
-        import re
-
         try:
             pat = re.compile(mc.value)
         except re.error:
@@ -122,8 +124,6 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
         return False
 
     if mc.type == 'fragment_matches':
-        import re
-
         try:
             pat = re.compile(mc.value)
         except re.error:
@@ -135,8 +135,13 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
         import fnmatch
 
         try:
-            # On Windows also as the URL has it, /c:/x or the /c/x of MSYS2, for c:/x
-            return any(fnmatch.fnmatchcase(x.lower(), mc.value) for x in (unquoted_path, unquote(purl.path)))
+            paths = [unquoted_path]
+            if is_windows and purl.scheme == 'file' and re.match(r'[a-zA-Z]:/', unquoted_path):
+                # A rule may name C:/x as a file URL does, /c:/x, or as this one
+                # is written, such as the /c/x of MSYS2
+                paths.append(f'/{unquoted_path}')
+                paths.append(unquote(purl.path) if is_file_url(url) else url.replace('\\', '/'))
+            return any(fnmatch.fnmatchcase(x.lower(), mc.value) for x in paths)
         except Exception:
             return False
 
@@ -183,7 +188,7 @@ def actions_for_url_from_list(url: str, actions: Iterable[OpenAction], for_launc
         purl = ParseResult('file', '', path, '', '', '')
     else:
         try:
-            purl = urlparse(url)
+            purl = urlparse(url.replace('\\', '/') if is_windows and is_file_url(url) else url)
         except Exception:
             return
         path = unquote(purl.path)
