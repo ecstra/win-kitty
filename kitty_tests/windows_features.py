@@ -7,6 +7,7 @@ import os
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -21,6 +22,13 @@ from .base import BaseTest, is_windows, parse_bytes
 
 only_on_windows = unittest.skipUnless(is_windows, 'checks features that were missing on Windows')
 AF_UNIX = 1  # Winsock's, which CPython does not define on Windows
+
+
+def silent_wav(seconds: float, format_tag: int = 1, bits: int = 16) -> bytes:
+    samples = bytes(int(8000 * seconds) * bits // 8)
+    fmt = struct.pack('<HHIIHH', format_tag, 1, 8000, 1000 * bits, bits // 8, bits)
+    chunks = b'WAVEfmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(samples)) + samples
+    return b'RIFF' + struct.pack('<I', len(chunks)) + chunks
 
 
 class FakeAtexit:
@@ -591,10 +599,42 @@ class WindowsFeaturesTest(BaseTest):
                 Window.on_bell(w)
             self.ae(rung, [] if inbox_conhost and not bridge_exe else [7])
 
-    def test_a_bell_path_windows_cannot_play_rings_the_default_sound(self):
-        from kitty.fast_data_types import ring_bell
-        from kitty.utils import bell_file_is_playing
+    def ring_bell_path(self, path: str, times: int, wait_for_each: bool = True) -> tuple[int, int]:
+        # Returns how many of the bells played the file and how many the default
+        # sound, which stays silent here. A running kitty's main loop keeps the
+        # GIL, so this keeps it too, from the first bell to the last sound.
+        from kitty.fast_data_types import ring_bell, test_bell_path
 
+        hold_gil = ctypes.PyDLL('kernel32').Sleep
+        played = default = 0
+
+        def wait_for(bells: int, seconds: float) -> None:
+            nonlocal played, default
+            end = time.monotonic() + seconds
+            while played + default < bells and time.monotonic() < end:
+                hold_gil(10)
+                p, d = test_bell_path(True)
+                played += p
+                default += d
+
+        self.set_options({'bell_path': path})
+        switch_interval = sys.getswitchinterval()
+        sys.setswitchinterval(1000)
+        test_bell_path(True)
+        try:
+            for i in range(times):
+                hold_gil(110)  # kitty rings at most every 100 ms
+                ring_bell()
+                if wait_for_each:
+                    wait_for(i + 1, 10)
+            if not wait_for_each:
+                wait_for(times, 3)
+        finally:
+            sys.setswitchinterval(switch_interval)
+            test_bell_path(False)
+        return played, default
+
+    def test_a_bell_path_windows_cannot_play_rings_the_default_sound(self):
         with tempfile.TemporaryDirectory() as tdir:
 
             def sound_file(name: str, data: bytes) -> str:
@@ -602,51 +642,20 @@ class WindowsFeaturesTest(BaseTest):
                     f.write(data)
                 return f.name
 
-            def wav(name: str, format_tag: int, bits: int) -> str:
-                # All zero samples, so it plays without a sound
-                samples = bytes(800)
-                fmt = struct.pack('<HHIIHH', format_tag, 1, 8000, 1000 * bits, bits // 8, bits)
-                chunks = b'WAVEfmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(samples)) + samples
-                return sound_file(name, b'RIFF' + struct.pack('<I', len(chunks)) + chunks)
-
-            def default_sound_plays_for(path: str) -> bool:
-                self.set_options({'bell_path': path})
-                time.sleep(0.11)  # kitty rings at most every 100 ms
-                with patch('winsound.MessageBeep') as beep:
-                    ring_bell()
-                    self.assertTrue(bell_file_is_playing.acquire(timeout=10), path)
-                    bell_file_is_playing.release()
-                return beep.called
-
             for path in (
                 os.path.join(tdir, 'missing.wav'), tdir, sound_file('bell.ogg', b'OggS' + bytes(500)), sound_file('cut-short.wav', b'RIFF'),
-                wav('float64.wav', 3, 64), wav('flac.wav', 0xF1AC, 16),
+                sound_file('float64.wav', silent_wav(0.05, 3, 64)), sound_file('flac.wav', silent_wav(0.05, 0xF1AC)),
             ):
-                self.assertTrue(default_sound_plays_for(path), path)
-            if ctypes.WinDLL('winmm').waveOutGetNumDevs():
-                self.assertFalse(default_sound_plays_for(wav('good.wav', 1, 16)))
+                self.ae(self.ring_bell_path(path, 2), (0, 2), path)
 
-    def test_bells_do_not_queue_up_behind_a_long_bell_path(self):
-        from kitty.utils import bell_file_is_playing, play_bell_file
-
-        played: list[str] = []
-        finish = threading.Event()
-
-        def play(path: str, flags: int) -> None:
-            played.append(path)
-            finish.wait(10)
-
-        with patch('winsound.PlaySound', play):
-            for i in range(3):
-                play_bell_file('long.wav')
-            finish.set()
-            self.assertTrue(bell_file_is_playing.acquire(timeout=10))
-            bell_file_is_playing.release()
-            self.ae(played, ['long.wav'])
-            play_bell_file('long.wav')
-            self.assertTrue(bell_file_is_playing.acquire(timeout=10))
-            bell_file_is_playing.release()
-            self.ae(played, ['long.wav'] * 2)
+    @unittest.skipUnless(is_windows and ctypes.WinDLL('winmm').waveOutGetNumDevs(), 'no sound device')
+    def test_every_bell_plays_bell_path_but_they_do_not_queue_up(self):
+        with tempfile.TemporaryDirectory() as tdir:
+            path = os.path.join(tdir, 'bell-\u00e9\u732b.wav')
+            with open(path, 'wb') as f:
+                f.write(silent_wav(0.4))
+            self.ae(self.ring_bell_path(path, 3), (3, 0))
+            self.ae(self.ring_bell_path(path, 3, wait_for_each=False), (1, 0), 'bells while the first still sounds')
 
     def test_the_standalone_conptys_first_sequence_is_no_error(self):
         # It asks the terminal to restore its window as it starts, CSI 1 t,

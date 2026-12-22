@@ -921,7 +921,7 @@ def kitty_env(args: Options) -> Env:
         ans.ldpaths.extend('-framework Cocoa'.split())
     elif is_windows:
         # libsystre is the POSIX regex the C library lacks here, for detect_url_regex
-        ans.ldpaths += '-lgdi32 -luser32 -ldwmapi -lws2_32 -lshell32 -limm32 -ladvapi32 -lsystre'.split()
+        ans.ldpaths += '-lgdi32 -luser32 -ldwmapi -lws2_32 -lshell32 -limm32 -ladvapi32 -lwinmm -lsystre'.split()
     elif not is_openbsd:
         ans.ldpaths += ['-lrt']
         if '-ldl' not in ans.ldpaths:

@@ -10,7 +10,6 @@ from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Se
 from contextlib import contextmanager, suppress
 from functools import lru_cache
 from re import Match, Pattern
-from threading import Lock, Thread
 from types import MappingProxyType
 from typing import (
     IO,
@@ -354,29 +353,6 @@ def end_startup_notification(ctx: Optional['StartupCtx']) -> None:
         import traceback
 
         traceback.print_exc()
-
-
-bell_file_is_playing = Lock()
-
-
-def play_bell_file(path: str) -> None:
-    'Play bell_path on Windows, or the default sound when Windows cannot play it'
-    import winsound
-
-    # Only a call that waits for the sound to end says whether Windows could
-    # play the file, so a thread makes it. Such calls queue up, so a bell that
-    # rings while the last one still sounds adds none.
-    def play() -> None:
-        try:
-            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT)  # ty: ignore[unresolved-attribute]
-        except RuntimeError:
-            with suppress(RuntimeError):
-                winsound.MessageBeep()  # ty: ignore[unresolved-attribute]
-        finally:
-            bell_file_is_playing.release()
-
-    if bell_file_is_playing.acquire(blocking=False):
-        Thread(target=play, name='BellSound', daemon=True).start()
 
 
 class startup_notification_handler:
