@@ -4,6 +4,7 @@
 
 import os
 import posixpath
+import re
 import shlex
 from collections.abc import Iterable, Iterator
 from contextlib import suppress
@@ -11,7 +12,7 @@ from typing import Any, NamedTuple
 from urllib.parse import ParseResult, unquote, urlparse
 
 from .conf.utils import KeyAction, to_cmdline_implementation
-from .constants import config_dir, config_dir_files_ignored
+from .constants import config_dir, config_dir_files_ignored, is_windows
 from .fast_data_types import get_options
 from .guess_mime_type import guess_type, mime_types_for_matching
 from .options.utils import ActionAlias, MapType, resolve_aliases_and_parse_actions
@@ -162,11 +163,23 @@ def url_matches_criteria(purl: 'ParseResult', url: str, unquoted_path: str, crit
 
 
 def actions_for_url_from_list(url: str, actions: Iterable[OpenAction]) -> Iterator[KeyAction]:
-    try:
-        purl = urlparse(url)
-    except Exception:
-        return
-    path = unquote(purl.path)
+    if is_windows and re.match(r'[a-zA-Z]:(?:\\|/(?!/))|\\\\', url):
+        # A path as Windows writes it, whose drive letter urlparse takes for a
+        # protocol and whose name it cuts at a # or a ?
+        path = url.replace('\\', '/')
+        purl = ParseResult('file', '', path, '', '', '')
+        file_path = url.replace('/', '\\')
+    else:
+        try:
+            purl = urlparse(url)
+        except Exception:
+            return
+        path = file_path = unquote(purl.path)
+        if is_windows and purl.scheme in ('', 'file'):
+            path = path.replace('\\', '/')
+            if re.match(r'/[a-zA-Z]:(?:/|$)', path):  # file:///C:/x
+                path = path[1:]
+                file_path = path.replace('/', '\\')
     up = purl.path
     netloc = unquote(purl.netloc) if purl.netloc else ''
     if purl.query:
@@ -177,7 +190,7 @@ def actions_for_url_from_list(url: str, actions: Iterable[OpenAction]) -> Iterat
 
     env = {
         'URL': url,
-        'FILE_PATH': path,
+        'FILE_PATH': file_path,
         'URL_PATH': up,
         'FILE': posixpath.basename(path),
         'FRAGMENT': frag,

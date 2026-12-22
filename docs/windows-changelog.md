@@ -15,6 +15,7 @@ Based on kitty 0.51.1.
 - Letters outside ASCII work on kitty's command line, so Open in kitty opens a folder such as `Données` instead of doing nothing. kitty also finds its config folder when the name of your Windows account folder has such a letter.
 - A program that does not exist or cannot start, from the command line, `launch` or a session, opens a window that says why, as on Linux. kitty no longer quits or fails the launch over it.
 - kitty's error windows no longer show each line further to the right than the last.
+- `kitty +open` opens a file named by a Windows path, such as `C:\folder\notes.txt`. It took the drive letter for a protocol before. Your own launch and open actions get such a path in `$FILE_PATH`, for a `file:///C:/folder/notes.txt` link too.
 
 ## 0.51.1-win.2 (2026-12-17)
 

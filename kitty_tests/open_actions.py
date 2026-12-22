@@ -3,6 +3,7 @@
 
 
 import os
+import unittest
 from contextlib import contextmanager
 
 from kitty.utils import get_editor
@@ -57,6 +58,34 @@ action two
         single('file://hostname/tmp/moo.txt#23', 'launch', *get_editor(), '/tmp/moo.txt', '23')
         single('some thing.txt', 'ignored')
         self.ae(actions('x:///a.txt'), (KeyAction('one', ()), KeyAction('two', ())))
+
+    @unittest.skipUnless(is_windows, 'Windows paths')
+    def test_windows_paths_are_files(self):
+        from kitty.open_actions import actions_for_url
+
+        self.set_options()
+        spec = """
+protocol file
+file notes*.txt
+path c:/*
+action launch local $FILE_PATH $FILE "$FRAGMENT"
+
+protocol file
+ext txt
+action launch other $FILE_PATH $FILE
+"""
+        for url, target, *args in (
+            (r'C:\my files\notes.txt', 'local', r'C:\my files\notes.txt', 'notes.txt', ''),
+            ('c:/my files/notes.txt', 'local', r'c:\my files\notes.txt', 'notes.txt', ''),
+            (r'C:\a\notes#1 50%25?.txt', 'local', r'C:\a\notes#1 50%25?.txt', 'notes#1 50%25?.txt', ''),
+            ('file:///C:/my%20files/notes%231.txt#top', 'local', r'C:\my files\notes#1.txt', 'notes#1.txt', 'top'),
+            (r'\\server\share\a#b.txt', 'other', r'\\server\share\a#b.txt', 'a#b.txt'),
+            (r'sub\notes.txt', 'other', r'sub\notes.txt', 'notes.txt'),
+            ('file:///home/me/notes.txt', 'other', '/home/me/notes.txt', 'notes.txt'),
+        ):
+            with self.subTest(url=url):
+                acts = tuple(actions_for_url(url, spec))
+                self.ae([(a.func, *a.args) for a in acts], [('launch', target, *args)])
 
     def test_config_dir_files_ignored(self):
         import tempfile
