@@ -17,9 +17,6 @@
 #else
 #include "freetype_render_ui_text.h"
 #endif
-#ifdef _WIN32
-#include <mmsystem.h>
-#endif
 
 static bool glfw_is_loaded = false;
 #define debug debug_rendering
@@ -3219,16 +3216,12 @@ ring_audio_bell(OSWindow *w) {
     cocoa_system_beep(OPT(bell_path));
 #elif defined(_WIN32)
     (void)w;
-    // Both only start the sound. PlaySoundW plays WAV files alone, and says yes
-    // before it opens the file, so for one that is missing or no WAV it is left
-    // to play the default sound itself.
-    bool playing = false;
+    // Neither waits for the sound to end
     if (OPT(bell_path)) {
-        wchar_t path[MAX_PATH * 4];
-        playing = MultiByteToWideChar(CP_UTF8, 0, OPT(bell_path), -1, path, arraysz(path)) > 0 &&
-            PlaySoundW(path, NULL, SND_FILENAME | SND_ASYNC);
-    }
-    if (!playing) MessageBeep(MB_OK);
+        RAII_PyObject(utils, PyImport_ImportModule("kitty.utils"));
+        RAII_PyObject(ret, utils ? PyObject_CallMethod(utils, "play_bell_file", "s", OPT(bell_path)) : NULL);
+        if (!ret) PyErr_Print();
+    } else MessageBeep(MB_OK);
 #else
     if (OPT(bell_path)) play_canberra_sound(OPT(bell_path), "kitty bell", true, "event", OPT(bell_theme));
     else {
