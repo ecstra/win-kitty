@@ -11,6 +11,12 @@ Based on kitty 0.51.1.
 - Bells work, in PowerShell and cmd as in MSYS2 and Cygwin shells. They sound, flash the taskbar while kitty is in the background, mark the tab, and run `command_on_bell` even while kitty has focus. `enable_audio_bell`, `bell_path` with a WAV file and `window_alert_on_bell` do their job.
 - kitty no longer types a space and a Backspace into PowerShell, cmd or another Windows program after a full screen program closes, which could reach a program that had opened an editor.
 - kitty started from a terminal no longer prints an error there each time a window opens with PowerShell, cmd or another Windows program.
+- A window with an MSYS2 or Cygwin shell, such as zsh, no longer closes now and then right as it opens.
+- Letters outside ASCII work on kitty's command line, so Open in kitty opens a folder such as `Données` instead of doing nothing. kitty also finds its config folder when the name of your Windows account folder has such a letter.
+- A program that does not exist or cannot start, from the command line, `launch` or a session, opens a window that says why, as on Linux. kitty no longer quits or fails the launch over it. A missing MSYS2 or Cygwin shell says so too, where its window closed without a word.
+- kitty's error windows no longer show each line further to the right than the last.
+- `kitty +open` opens a file named by a Windows path, such as `C:\folder\notes.txt`, where it took the drive letter for a protocol before. A relative path and a share work too, a `#`, `?` or `%` in the name stays part of it, and Notepad opens the file instead of looking for one with `--` in its name.
+- In your own launch and open actions, `$FILE_PATH` is a path Windows programs open, such as `C:\folder\notes.txt`, for a `file:///C:/folder/notes.txt` link too, and for one MSYS2 programs print as `file:///c/folder/notes.txt`. A `path` rule such as `c:/folder/*` matches all of them.
 
 ## 0.51.1-win.2 (2026-12-17)
 

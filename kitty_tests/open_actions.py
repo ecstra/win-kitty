@@ -3,8 +3,12 @@
 
 
 import os
+import socket
+import unittest
 from contextlib import contextmanager
+from unittest.mock import patch
 
+from kitty.guess_mime_type import guess_type
 from kitty.utils import get_editor
 
 from .base import BaseTest, is_windows
@@ -57,6 +61,106 @@ action two
         single('file://hostname/tmp/moo.txt#23', 'launch', *get_editor(), '/tmp/moo.txt', '23')
         single('some thing.txt', 'ignored')
         self.ae(actions('x:///a.txt'), (KeyAction('one', ()), KeyAction('two', ())))
+
+    @unittest.skipUnless(is_windows, 'Windows paths')
+    def test_windows_paths_are_files(self):
+        from kitty.open_actions import actions_for_launch, actions_for_url, parse
+
+        self.set_options()
+        spec = """
+protocol file
+file notes*.txt
+path c:/*
+action launch local $FILE_PATH $FILE "$FRAGMENT"
+
+protocol file
+ext txt
+action launch other $FILE_PATH $FILE
+"""
+        for url, target, *args in (
+            (r'C:\my files\notes.txt', 'local', r'C:\my files\notes.txt', 'notes.txt', ''),
+            ('c:/my files/notes.txt', 'local', r'c:\my files\notes.txt', 'notes.txt', ''),
+            (r'C:\a\notes#1 50%25?.txt', 'local', r'C:\a\notes#1 50%25?.txt', 'notes#1 50%25?.txt', ''),
+            ('file:///C:/my%20files/notes%231.txt#top', 'local', r'C:\my files\notes#1.txt', 'notes#1.txt', 'top'),
+            (r'\\server\share\a#b.txt', 'other', r'\\server\share\a#b.txt', 'a#b.txt'),
+            (r'sub\notes.txt', 'other', r'sub\notes.txt', 'notes.txt'),
+            ('file:///home/me/notes.txt', 'other', '/home/me/notes.txt', 'notes.txt'),
+            (r'.\a#b%20c.txt', 'other', r'.\a#b%20c.txt', 'a#b%20c.txt'),
+            ('sub/a#b.txt', 'other', r'sub\a#b.txt', 'a#b.txt'),
+            ('//server/share/a.txt', 'other', r'\\server\share\a.txt', 'a.txt'),
+            ('file:///c/Users/me/notes.txt', 'local', r'C:\Users\me\notes.txt', 'notes.txt', ''),
+            (f'file://{socket.gethostname()}/c/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
+            ('file://elsewhere/c/Users/me/a.txt', 'other', '/c/Users/me/a.txt', 'a.txt'),
+            (r'\Users\me\a.txt', 'other', r'\Users\me\a.txt', 'a.txt'),
+            ('/c/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
+            ('/home/me/a.txt', 'other', '/home/me/a.txt', 'a.txt'),
+            ('file://C:/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
+        ):
+            with self.subTest(url=url):
+                acts = tuple(actions_for_url(url, spec))
+                self.ae([(a.func, *a.args) for a in acts], [('launch', target, *args)])
+        for pattern in ('/c:/projects/*', 'c:/projects/*'):
+            acts = tuple(actions_for_url('file:///C:/projects/x.txt', f'protocol file\npath {pattern}\naction launch matched\n'))
+            self.ae([a.args for a in acts], [('matched',)], pattern)
+        # As MSYS2 and Cygwin programs print a link, and as Windows has the path
+        for url in ('file:///c/projects/x.txt', 'file:///cygdrive/c/projects/x.txt'):
+            for pattern in (url[len('file://') :].replace('x.txt', '*'), 'c:/projects/*'):
+                acts = tuple(actions_for_url(url, f'protocol file\npath {pattern}\naction launch matched\n'))
+                self.ae([a.args for a in acts], [('matched',)], (url, pattern))
+        # The same file matches however it is named, and no other does
+        for url, pattern, matches in (
+            (r'C:\projects\x.txt', '/c:/projects/*', True),
+            (r'file:///C:\projects\x.txt', '/c:/projects/*', True),
+            ('/C:/projects/x.txt', '/c:/projects/*', True),
+            ('/c/projects/x.txt', '/c/projects/*', True),
+            ('file://C:/projects/x.txt', 'c:/projects/*', True),
+            (r'C:\my%20files\x.txt', 'c:/my%20files/*', True),
+            (r'C:\my%20files\x.txt', 'c:/my files/*', False),
+            (r'C:\my%20files\x.txt', '/c:/my files/*', False),
+            ('file:///C:/my%20files/x.txt', 'c:/my files/*', True),
+            (r'sub\x.txt', 'sub/*', True),
+            (r'sub\x.txt', '/sub/*', False),
+            ('https://example.com/a/b', '/a/*', True),
+            ('https://example.com/a/b', '//a/*', False),
+            ('https://example.com/a/b', 'https://*', False),
+        ):
+            acts = tuple(actions_for_url(url, f'path {pattern}\naction launch matched\n'))
+            self.ae([a.args for a in acts], [('matched',)] if matches else [], (url, pattern))
+        # A share, by its own path as well as by the path of its address
+        for pattern in ('/share/*', '//server/share/*'):
+            rules = tuple(parse(f'path {pattern}\naction launch $FILE_PATH\n'.splitlines()))
+            with patch('kitty.open_actions.load_launch_actions', return_value=rules):
+                acts = tuple(actions_for_launch('file://server/share/a.txt'))
+            self.ae([a.args for a in acts], [(r'\\server\share\a.txt',)], pattern)
+
+    @unittest.skipUnless(is_windows, 'Windows paths')
+    def test_kitty_open_hands_the_editor_the_file(self):
+        from kitty.open_actions import actions_for_launch, default_launch_actions
+
+        self.set_options()
+        self.addCleanup(default_launch_actions.clear_cached)
+        for editor, separator in ((['vim'], ('--',)), (['notepad.exe'], ())):
+            default_launch_actions.clear_cached()
+            for url, path in {
+                r'C:\a\notes.txt': r'C:\a\notes.txt',
+                r'.\notes#1.txt': r'.\notes#1.txt',
+                '//server/share/a.txt': r'\\server\share\a.txt',
+                'file://server/share/a%20b.txt': r'\\server\share\a b.txt',
+                'file://localhost/C:/a/b.txt': r'C:\a\b.txt',
+                'file://C:/a/b.txt': r'C:\a\b.txt',
+                r'file://C:\a\b.txt': r'C:\a\b.txt',
+                r'file:///C:\a\b.txt': r'C:\a\b.txt',
+                r'\a\b.txt': r'\a\b.txt',
+            }.items():
+                with (
+                    self.subTest(editor=editor, url=url),
+                    patch('kitty.open_actions.get_editor', return_value=editor),
+                    patch('kitty.open_actions.load_launch_actions', return_value=()),
+                    # The file's type comes from its name here, no server is asked
+                    patch('kitty.open_actions.guess_type', lambda p, **kw: guess_type(p)),
+                ):
+                    acts = tuple(actions_for_launch(url))
+                    self.ae([a.args for a in acts], [('--type=os-window', '--', *editor, *separator, path)])
 
     def test_config_dir_files_ignored(self):
         import tempfile

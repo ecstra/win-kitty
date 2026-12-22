@@ -42,9 +42,11 @@ jobs:
                   update: true
                   # The build needs the same toolchain and libraries the port is
                   # developed against. The library list matches the DLL closure
-                  # make-dist.sh bundles into the install tree.
+                  # make-dist.sh bundles into the install tree. python is
+                  # MSYS2's own, which runs the pty bridge its tests start.
                   install: >-
                       base-devel
+                      python
                       unzip
                       mingw-w64-ucrt-x86_64-gcc
                       mingw-w64-ucrt-x86_64-pkgconf

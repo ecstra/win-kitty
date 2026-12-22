@@ -44,7 +44,7 @@ Close any running kitty first. The source tree keeps its own development build a
 ## What works
 
 - Window creation, OpenGL rendering, live resizing, and per monitor DPI scaling.
-- Any Windows console program as the shell. cmd.exe, Windows PowerShell, and pwsh all run. Pick one with the `shell` option in kitty.conf.
+- Any Windows console program as the shell. cmd.exe, Windows PowerShell, and pwsh all run. Pick one with the `shell` option in kitty.conf. A shell or program that is missing or cannot start opens a window that says why and waits for a key.
 - MSYS2 and Cygwin shells such as zsh and bash, on a real pty, with shell integration.
 - Keyboard input, including the ctrl and alt shortcuts, the function keys, and the arrow keys. With Alt or Ctrl, a key on a layout other than US goes out as that layout's own character, with the US key at that place for programs and kitty's shortcuts to fall back on, as on Linux. So Ctrl+С on Russian still sends Ctrl+C, and Alt+ß on German sends ESC - where it sent ESC [. Shortcuts follow the layout's characters as they do on Linux, so on French AZERTY kitty_mod+1 to kitty_mod+0 do not fire from the number row, whose keys type &, é and the rest. On a layout with AltGr, the left Ctrl and Alt together run a kitty shortcut when one is set on that key, and otherwise type the AltGr character, as in Windows Terminal. The AltGr key always types.
 - `kitty --single-instance`, which hands a second start to the kitty already running, with `--wait-for-single-instance-window-close` waiting until that window closes.
@@ -59,6 +59,7 @@ Close any running kitty first. The source tree keeps its own development build a
 - Scrollback, mouse selection, and the real Windows clipboard for copy and paste.
 - Dropping files and text onto a window, which pastes the paths or the text, and dragging a selection or a link out of a window into another program. A link to a file, such as one `ls --hyperlink` prints, drops as the file itself, which Explorer copies and never moves. That holds for the paths MSYS2, Cygwin and WSL shells print too, such as `/home/me` or `/mnt/c/Users`, but not for a WSL path outside `/mnt`, which drops as a link.
 - `kitty +list-fonts`, `kitty +runpy` and the other `kitty +` commands, `kitty --help` and `kitty --version`, from any terminal, cmd and pwsh alike.
+- `kitty +open` with a file's path as Windows writes it, a relative one or a share among them, and your own `launch-actions.conf` and `open-actions.conf`. `$FILE_PATH` there is the path as Windows writes it. A `path` rule takes forward slashes and names the drive as `c:/folder/*` or `/c:/folder/*`. One written for the links MSYS2 and Cygwin programs print, as `/c/folder/*`, matches those links too.
 - Transparency. With `background_blur` on you get the real Windows 11 acrylic material, matched to what Windows Terminal shows, and it stays put when the window loses focus.
 - A custom title bar that matches the terminal background, with rounded corners and minimize, maximize, and close buttons.
 - Kittens, run from inside kitty. icat, hints, unicode_input, themes, ask, diff, choose-files, and the confirmation prompts all work.
@@ -77,6 +78,7 @@ Known missing, and confirmed so.
 - Drag and drop with a program behind ssh, such as the dnd kitten run on another machine. Windows' console drops kitty's drag and drop messages from what that program reads, so it never hears of a drop, and a drag it starts is never asked for its data, which leaves the program you drop it on with nothing.
 - Abstract Unix sockets, `listen_on unix:@name`, which Windows does not have. Use a path, such as `unix:kitty.sock`.
 - The kitty shell, the `kitty_shell` action on kitty_mod+escape. Its window opens blank and takes no keys.
+- The ssh kitten, `kitten ssh`. It stops with an error before it connects, since it hands its data to kitty in shared memory, which this port does not have. Use plain `ssh` instead.
 
 kitty.conf options that do nothing or only part of their job on Windows yet.
 
@@ -103,7 +105,7 @@ Deliberate, not missing.
 
 Not tested, so treat as unknown rather than working.
 
-- The ssh kitten, the file transfer kitten, and anything else that expects a Unix host environment.
+- The file transfer kitten, and anything else that expects a Unix host environment.
 - Sessions, watchers, and startup scripts.
 - Typing with an input method, such as Japanese, Chinese or Korean. kitty should draw the text being composed at its cursor and open the list of words to pick from beside it, but nobody with such a keyboard has tried it yet.
 - The dnd kitten, and other programs inside kitty that take drops or start drags of their own through kitty's drag and drop protocol. A drop hands them every format the drag offers under a mime type name, and the dnd kitten copies or moves files and folders dropped from this machine, leaving out a junction inside a dropped folder, as it leaves out other special files. A drag of theirs supplies its data once the program it is dropped on asks, another kitty window among them, where a shell gets the text or the list of files pasted.

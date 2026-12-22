@@ -555,6 +555,51 @@ class WindowsFeaturesTest(BaseTest):
         self.assertTrue(fork(standalone=False, bridge=['python.exe', 'pty-bridge.py']), 'Cygwin hosts native programs on it')
         self.assertFalse(fork(standalone=False, env={'KITTY_KITTEN_NO_PTY': '1'}), 'a kitten over plain pipes has no console')
 
+    def test_a_program_that_cannot_start_says_why_in_its_window(self):
+        from kitty import child as child_module
+        from kitty.child import Child
+
+        f = child_module.fast_data_types
+        boss = SimpleNamespace(encryption_public_key='key', listening_on='', window_id_map={})
+        self.set_options({'shell_integration': frozenset({'disabled'})})
+        pty_ids = set()
+
+        def output_of(exe: str) -> str:
+            c = Child([exe, 'an argument'], kitty_base_dir, env={'KITTY_WINDOW_ID': '7'})
+            with patch.object(f, 'get_boss', return_value=boss):
+                c.fork()
+            pty_ids.add(c.pty_id)
+            out, end = b'', time.monotonic() + 10
+            while b'Enter' not in out and time.monotonic() < end:
+                with suppress(BlockingIOError):
+                    if not (data := os.read(c.child_fd, 65536)):
+                        break
+                    out += data
+                time.sleep(0.01)
+            os.write(c.windows_write_fd, b'\r')
+            f.close_pty(c.pty_id)
+            for fd in (c.child_fd, c.windows_write_fd):
+                os.close(fd)
+            c.child_fd = None
+            return out.decode()
+
+        with tempfile.TemporaryDirectory() as tdir:
+            text_file = os.path.join(tdir, 'notes.txt')
+            with open(text_file, 'w') as t:
+                t.write('not a program')
+            cases = [('no-such-program-xyz', 2), (os.path.join(tdir, 'missing', 'prog.exe'), 3), (text_file, 193)]
+            # The pty bridge would start for this one, and end without a word
+            msys2_bin = os.path.join(os.path.dirname(sys.base_prefix), 'usr', 'bin')
+            if os.path.exists(os.path.join(msys2_bin, 'python3.exe')):
+                cases.append((f'{msys2_bin}\\no-such-shell.exe', 2))
+            for exe, error in cases:
+                out = output_of(exe)
+                self.assertIn('Failed to launch child', out)
+                reason = ctypes.FormatError(error).rstrip('.').replace('%1', os.path.basename(exe))
+                self.assertIn(f'{exe}\r\nWith error: {reason}\r\n', out, 'each line starts at the left edge')
+                self.assertIn('Enter', out, 'waits for a key')
+        self.ae(len(pty_ids), 1, 'the pty of the program that did not start was let go')
+
     def test_only_the_inbox_conhost_gets_a_nudge_after_a_full_screen_program(self):
         from kitty.window import Window
 
@@ -658,6 +703,75 @@ class WindowsFeaturesTest(BaseTest):
                 f.write(silent_wav(0.4))
             self.ae(self.ring_bell_path(path, 3), (3, 0))
             self.ae(self.ring_bell_path(path, 3, wait_for_each=False), (1, 0), 'bells while the first still sounds')
+
+    def test_letters_outside_ascii_reach_kitty(self):
+        # Windows gives a program its arguments and environment in the ANSI code
+        # page unless it asks for UTF-8, which lost some letters and made kitty
+        # stop on others, so Open in kitty did nothing for some folders
+        names = ['Donn\u00e9es', '\u65e5\u672c\u8a9e', '\U0001f431 a b"c\\']
+        env = {**os.environ, 'KITTY_CONFIG_DIRECTORY': 'C:/Users/Jos\u00e9 \u65e5/kitty'}
+
+        def run(*args: str) -> str:
+            cp = subprocess.run([kitty_exe(), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            return cp.stdout.decode('utf-8', 'backslashreplace').replace('\r\n', '\n')
+
+        self.ae(run('+runpy', 'import sys; print(ascii(sys.argv[1:]))', *names).strip(), ascii(names))
+        launcher = run('+testing-launcher-code', '--title', names[1], '--directory', names[0]).splitlines()
+        for line in (f'title: {names[1]}', f'directory: {names[0]}'):
+            self.assertIn(line, launcher)
+        config_dir = run('+runpy', 'from kitty.constants import config_dir; print(ascii(config_dir.replace(chr(92), chr(47))))')
+        self.ae(config_dir.strip(), ascii(env['KITTY_CONFIG_DIRECTORY']))
+
+    def msys2_bridge(self) -> tuple[str, str, str]:
+        # MSYS2's Python and bash, beside the UCRT64 Python that runs the tests, and the bridge
+        from kitty.child import cygwin_pty_bridge_cmd
+
+        bash = os.path.join(os.path.dirname(sys.base_prefix), 'usr', 'bin', 'bash.exe')
+        cmd = cygwin_pty_bridge_cmd(bash) if os.path.exists(bash) else None
+        if cmd is None:
+            self.skipTest('needs the python and bash packages of MSYS2')
+        return cmd[0], cmd[1], bash.replace('\\', '/')
+
+    def test_the_pty_bridge_runs_a_shell_named_without_exe(self):
+        from kitty.child import cygwin_pty_bridge_cmd
+
+        _, _, bash = self.msys2_bridge()
+        for name in (bash, bash.removesuffix('.exe'), bash.removesuffix('.exe').replace('/', '\\')):
+            self.assertIsNotNone(cygwin_pty_bridge_cmd(name), name)
+        self.assertIsNone(cygwin_pty_bridge_cmd(bash.replace('bash', 'no-such-shell')))
+
+    def test_the_process_the_pty_bridge_forks_still_has_its_pipes(self):
+        # Without them it closed whatever had taken their numbers as it turned
+        # into the shell, now and then something the shell needs to start, and
+        # the window closed as it opened
+        python, bridge, _ = self.msys2_bridge()
+        script = '''\
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location('bridge', sys.argv[1])
+bridge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bridge)
+bridge.ensure_utf8_environment()
+pid = os.fork()
+if pid == 0:
+    os.write(1, b'written by the forked process')
+    os._exit(0)
+os.waitpid(pid, 0)
+'''
+        cp = subprocess.run([python, '-c', script, bridge], input=b'', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+        self.ae(cp.stdout, b'written by the forked process')
+
+    def test_a_background_program_does_not_keep_a_bridge_window_open(self):
+        python, bridge, bash = self.msys2_bridge()
+        ping = os.path.join(os.environ['SystemRoot'], 'System32', 'ping.exe').replace('\\', '/')
+        with subprocess.Popen(
+            [python, bridge, '--', bash, '-c', f'{ping} -n 20 127.0.0.1 > /dev/null 2>&1 & echo pid $!'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        ) as p:
+            start = time.monotonic()
+            out = p.stdout.read()
+            took = time.monotonic() - start
+            self.assertIn(b'pid ', out)
+            self.assertLess(took, 10, 'kitty sees the end of the output only when the ping ends')
 
     def test_the_standalone_conptys_first_sequence_is_no_error(self):
         # It asks the terminal to restore its window as it starts, CSI 1 t,

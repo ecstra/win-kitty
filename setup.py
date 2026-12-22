@@ -1981,7 +1981,7 @@ def build_launcher(args: Options, launcher_dir: str = '.', bundle_type: str = 's
         args.compilation_database.add_command(
             f'Compiling {emphasis(rc)} ...',
             rc_cmd,
-            partial(newer, rc_obj, rc, 'kitty/launcher/kitty.ico', 'kitty/launcher/version.rc', 'kitty/constants.py'),
+            partial(newer, rc_obj, rc, 'kitty/launcher/kitty.ico', 'kitty/launcher/launcher.manifest', 'kitty/launcher/version.rc', 'kitty/constants.py'),
             key=CompileKey(rc, os.path.basename(rc_obj)),
             keyfile=rc,
         )

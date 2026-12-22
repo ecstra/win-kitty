@@ -4,20 +4,21 @@
 
 import os
 import posixpath
+import re
 import shlex
 from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from typing import Any, NamedTuple
-from urllib.parse import ParseResult, unquote, urlparse
+from urllib.parse import ParseResult, quote, unquote, urlparse
 
 from .conf.utils import KeyAction, to_cmdline_implementation
-from .constants import config_dir, config_dir_files_ignored
+from .constants import config_dir, config_dir_files_ignored, is_windows
 from .fast_data_types import get_options
 from .guess_mime_type import guess_type, mime_types_for_matching
 from .options.utils import ActionAlias, MapType, resolve_aliases_and_parse_actions
 from .types import run_once
 from .typing_compat import MatchType
-from .utils import expandvars, get_editor, log_error, resolved_shell
+from .utils import expandvars, get_editor, get_hostname, log_error, resolved_shell, windows_file_url
 
 
 class MatchCriteria(NamedTuple):
@@ -79,10 +80,12 @@ def parse(lines: Iterable[str]) -> Iterator[OpenAction]:
             yield OpenAction(mc, tuple(actions))
 
 
+def is_file_url(url: str) -> bool:
+    return url[:5].lower() == 'file:'
+
+
 def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc: MatchCriteria) -> bool:
     if mc.type == 'url':
-        import re
-
         try:
             pat = re.compile(mc.value)
         except re.error:
@@ -121,8 +124,6 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
         return False
 
     if mc.type == 'fragment_matches':
-        import re
-
         try:
             pat = re.compile(mc.value)
         except re.error:
@@ -134,7 +135,14 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
         import fnmatch
 
         try:
-            return fnmatch.fnmatchcase(unquoted_path.lower(), mc.value)
+            paths = [unquoted_path]
+            if is_windows and purl.scheme == 'file':
+                # A rule may name the file as it is written, such as the /c/x of
+                # MSYS2, and C:/x as a file URL does, /c:/x
+                paths.append(unquote(purl.path) if is_file_url(url) else url.replace('\\', '/'))
+                if re.match(r'[a-zA-Z]:/', unquoted_path):
+                    paths.append(f'/{unquoted_path}')
+            return any(fnmatch.fnmatchcase(x.lower(), mc.value) for x in paths)
         except Exception:
             return False
 
@@ -161,12 +169,42 @@ def url_matches_criteria(purl: 'ParseResult', url: str, unquoted_path: str, crit
     return True
 
 
-def actions_for_url_from_list(url: str, actions: Iterable[OpenAction]) -> Iterator[KeyAction]:
-    try:
-        purl = urlparse(url)
-    except Exception:
-        return
-    path = unquote(purl.path)
+def windows_path_from_url_path(path: str) -> str:
+    # The /C:/x of a file URL and the /c/x of MSYS2 and Cygwin shells as C:/x
+    path = path.replace('\\', '/')
+    if not path.startswith('//'):
+        path = unquote(windows_file_url(f'file://{quote(path)}')[len('file://') :])
+        if re.match(r'/[a-zA-Z]:(?:/|$)', path):
+            path = path[1:]
+    return path
+
+
+def actions_for_url_from_list(url: str, actions: Iterable[OpenAction], for_launch: bool = False) -> Iterator[KeyAction]:
+    may_be_posix = True
+    if is_windows and not re.match(r'[a-zA-Z][a-zA-Z0-9+.-]+:|[a-zA-Z]://', url):
+        # No protocol, so a path as Windows writes it, whose drive letter
+        # urlparse takes for one and whose name it cuts at a # or a ?
+        may_be_posix = url.startswith('/')
+        path = windows_path_from_url_path(url) if may_be_posix else url.replace('\\', '/')
+        purl = ParseResult('file', '', path, '', '', '')
+    else:
+        try:
+            purl = urlparse(url.replace('\\', '/') if is_windows and is_file_url(url) else url)
+        except Exception:
+            return
+        path = unquote(purl.path)
+        if is_windows and purl.scheme == 'file':
+            if purl.netloc.lower() in ('', 'localhost', get_hostname().lower()):
+                path = windows_path_from_url_path(path)
+            elif re.fullmatch(r'[a-zA-Z]:', purl.netloc):  # file://C:/x
+                path = purl.netloc + path
+            elif for_launch:
+                # Windows writes a share so. In a link a program printed, it is
+                # a file on the machine that program runs on.
+                path = f'//{unquote(purl.netloc)}{path}'
+    file_path = path
+    if is_windows and purl.scheme == 'file' and not (may_be_posix and re.match(r'/(?!/)', path)):
+        file_path = path.replace('/', '\\')
     up = purl.path
     netloc = unquote(purl.netloc) if purl.netloc else ''
     if purl.query:
@@ -177,7 +215,7 @@ def actions_for_url_from_list(url: str, actions: Iterable[OpenAction]) -> Iterat
 
     env = {
         'URL': url,
-        'FILE_PATH': path,
+        'FILE_PATH': file_path,
         'URL_PATH': up,
         'FILE': posixpath.basename(path),
         'FRAGMENT': frag,
@@ -250,9 +288,12 @@ action show_kitty_doc $URL_PATH
 
 @run_once
 def default_launch_actions() -> tuple[OpenAction, ...]:
+    end_of_options = '-- '
+    if is_windows and os.path.basename(get_editor()[0]).lower() in ('notepad', 'notepad.exe'):
+        end_of_options = ''  # Notepad reads it as part of the file's name
     return tuple(
         parse(
-            """\
+            f"""\
 # Open script files. Change confirm-always to confirm-never or confirm-if-needed to
 # disable confirmation for all or executable files respectively.
 protocol file
@@ -278,7 +319,7 @@ action launch --hold --type=os-window -- kitten __confirm_and_run_exe__ $FILE_PA
 # Open text files without fragments in the editor
 protocol file
 mime text/*
-action launch --type=os-window -- $EDITOR -- $FILE_PATH
+action launch --type=os-window -- $EDITOR {end_of_options}$FILE_PATH
 
 # Open image files with icat
 protocol file
@@ -311,8 +352,8 @@ def actions_for_launch(url: str) -> Iterator[KeyAction]:
     if url.startswith('kitty://') and not url.startswith('kitty:///launch/'):
         return
     found = False
-    for action in actions_for_url_from_list(url, load_launch_actions()):
+    for action in actions_for_url_from_list(url, load_launch_actions(), for_launch=True):
         found = True
         yield action
     if not found:
-        yield from actions_for_url_from_list(url, default_launch_actions())
+        yield from actions_for_url_from_list(url, default_launch_actions(), for_launch=True)

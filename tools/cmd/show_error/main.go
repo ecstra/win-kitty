@@ -5,6 +5,7 @@ package show_error
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/kovidgoyal/kitty/tools/cli"
 	"github.com/kovidgoyal/kitty/tools/cli/markup"
@@ -23,6 +24,12 @@ type Message struct {
 	Traceback string `json:"tb"`
 }
 
+// On Windows this kitten runs over plain pipes, where nothing turns \n into
+// \r\n, so without the \r each line starts where the last one ended
+func print_lines(text string) {
+	fmt.Print(strings.ReplaceAll(text+"\n", "\n", "\r\n"))
+}
+
 func main(args []string, opts *Options) (rc int, err error) {
 	data, ok, err := tui.ReadKittenInputData()
 	if err != nil {
@@ -38,11 +45,11 @@ func main(args []string, opts *Options) (rc int, err error) {
 	}
 	f := markup.New(true)
 	if opts.Title != "" {
-		fmt.Println(f.Err(opts.Title))
-		fmt.Println(loop.EscapeCodeToSetWindowTitle(opts.Title))
-		fmt.Println()
+		print_lines(f.Err(opts.Title))
+		print_lines(loop.EscapeCodeToSetWindowTitle(opts.Title))
+		print_lines("")
 	}
-	fmt.Println(m.Msg)
+	print_lines(m.Msg)
 	show_traceback := false
 	if m.Traceback != "" {
 		lp, err := loop.New(loop.NoAlternateScreen, loop.NoRestoreColors, loop.NoMouseTracking)
@@ -80,8 +87,8 @@ func main(args []string, opts *Options) (rc int, err error) {
 		}
 	}
 	if show_traceback {
-		fmt.Println(m.Traceback)
-		fmt.Println()
+		print_lines(m.Traceback)
+		print_lines("")
 	}
 	tui.HoldTillEnter(true)
 	return

@@ -51,10 +51,10 @@ struct {
 
 #ifdef _WIN32
 // The C runtime hands the launcher argv, getcwd, getenv and environ in the ANSI
-// code page, which holds no letter outside it, such as the Д of Дмитрий, and
-// loses the rest on the way to the running kitty, which reads its message as
-// UTF-8, and to Winsock, which reads a socket path as UTF-8. So the launcher
-// reads the system's text wide where it can and passes it on as UTF-8.
+// code page, which launcher.manifest makes UTF-8. The running kitty reads its
+// message as UTF-8 and Winsock a socket path, and the code page of a system
+// holds few letters, so what is read here is read wide or turned from the ANSI
+// code page into UTF-8, whatever that code page is.
 static void do_exit(int code);
 
 static wchar_t *

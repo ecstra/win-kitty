@@ -1,6 +1,9 @@
 /* Windows application icon for kitty.exe (taskbar, alt-tab, Explorer). */
 1 ICON "kitty.ico"
 
+/* The program's manifest, resource type 24, in place of the one the linker adds */
+1 24 "launcher.manifest"
+
 /* kitty-console.exe links the same resources */
 #define KITTY_FILE_DESCRIPTION "kitty terminal"
 #define KITTY_ORIGINAL_FILENAME "kitty.exe"

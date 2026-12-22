@@ -10,12 +10,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	shm "github.com/kovidgoyal/go-shm/v2"
 	"github.com/kovidgoyal/kitty/tools/cli"
 	"github.com/kovidgoyal/kitty/tools/tty"
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 var _ = fmt.Print
@@ -81,6 +83,80 @@ func generateTOTP(secret string, digits, period int64, t time.Time) (string, err
 	return fmt.Sprintf(fmtstr, val), nil
 }
 
+var asking_command_line = func() (ans []string) {
+	if p, err := process.NewProcess(int32(os.Getppid())); err == nil {
+		ans, _ = p.CmdlineSlice()
+	}
+	return
+}
+
+// Whether cmdline is that of an ssh the kitten started. own holds the options
+// every one of those has, then "--" and the destination.
+func is_own_ssh(cmdline, own []string) bool {
+	if len(own) < 3 {
+		return false
+	}
+	options, destination := own[:len(own)-2], own[len(own)-2:]
+	after := func(haystack, needle []string) (rest []string, found bool) {
+		for i := 0; i+len(needle) <= len(haystack); i++ {
+			if slices.Equal(haystack[i:i+len(needle)], needle) {
+				return haystack[i+len(needle):], true
+			}
+		}
+		return nil, false
+	}
+	rest, found := after(cmdline, options)
+	if found {
+		_, found = after(rest, destination)
+	}
+	return found
+}
+
+// The saved password is only for the server the kitten connects to. For a jump
+// host ssh starts another ssh, by ProxyJump or ProxyCommand, which inherits our
+// environment and so asks us too. The prompt does not tell the two apart, since
+// both servers can go by one name and a server words part of it, but which ssh
+// asks does.
+func is_asked_by_own_ssh() bool {
+	var own []string
+	if err := json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_SSH_ARGS")), &own); err != nil {
+		return false
+	}
+	return is_own_ssh(asking_command_line(), own)
+}
+
+// The password or one time code from ssh.conf that answers the prompt, if any
+func saved_answer(msg string) (string, error) {
+	host := os.Getenv("KITTY_SSH_ASKPASS_HOST")
+	user := os.Getenv("KITTY_SSH_ASKPASS_USER")
+	if host == "" {
+		return "", nil
+	}
+	var overrides []string
+	_ = json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_OVERRIDES")), &overrides)
+	cfg, _, err := load_config(host, user, overrides)
+	if err != nil || cfg == nil {
+		return "", nil
+	}
+	use_password := isPasswordPrompt(msg) && cfg.Password != ""
+	use_otp := isOTPPrompt(msg) && cfg.Totp_secret != ""
+	if (!use_password && !use_otp) || !is_asked_by_own_ssh() {
+		return "", nil
+	}
+	if err = resolve_secrets(cfg, false); err != nil {
+		return "", err
+	}
+	if use_password && cfg.Password != "" {
+		return cfg.Password, nil
+	}
+	if use_otp && cfg.Totp_secret != "" {
+		if code, err := generateTOTP(cfg.Totp_secret, int64(cfg.Totp_digits), int64(cfg.Totp_period), time.Now()); err == nil {
+			return code, nil
+		}
+	}
+	return "", nil
+}
+
 func RunSSHAskpass() int {
 	msg := os.Args[len(os.Args)-1]
 	prompt := os.Getenv("SSH_ASKPASS_PROMPT")
@@ -93,29 +169,11 @@ func RunSSHAskpass() int {
 
 	// Auto-fill from ssh.conf if configured
 	if !is_confirm && !is_fingerprint_check {
-		host := os.Getenv("KITTY_SSH_ASKPASS_HOST")
-		user := os.Getenv("KITTY_SSH_ASKPASS_USER")
-		if host != "" {
-			var overrides []string
-			_ = json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_OVERRIDES")), &overrides)
-			if cfg, _, err := load_config(host, user, overrides); err == nil && cfg != nil {
-				if err = resolve_secrets(cfg, false); err != nil {
-					return fatal(err)
-				}
-				// Password autofill
-				if isPasswordPrompt(msg) && cfg.Password != "" {
-					fmt.Println(cfg.Password)
-					return 0
-				}
-				// OTP autofill
-				if isOTPPrompt(msg) && cfg.Totp_secret != "" {
-					code, err := generateTOTP(cfg.Totp_secret, int64(cfg.Totp_digits), int64(cfg.Totp_period), time.Now())
-					if err == nil {
-						fmt.Println(code)
-						return 0
-					}
-				}
-			}
+		if answer, err := saved_answer(msg); err != nil {
+			return fatal(err)
+		} else if answer != "" {
+			fmt.Println(answer)
+			return 0
 		}
 	}
 	q := map[string]any{

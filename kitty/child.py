@@ -452,6 +452,10 @@ def cygwin_pty_bridge_cmd(exe: str) -> list[str] | None:
     shell-integration/msys2/pty-bridge.py), else None.'''
     if os.environ.get('KITTY_NO_CYGWIN_PTY') == '1':
         return None
+    if not os.path.isfile(exe) and not os.path.isfile(f'{exe}.exe'):
+        # The bridge would start and end without a word, where CreateProcess
+        # fails and the window says why. Cygwin finds zsh.exe by the name zsh.
+        return None
     d = os.path.dirname(os.path.abspath(exe))
     if not (os.path.exists(os.path.join(d, 'msys-2.0.dll')) or os.path.exists(os.path.join(d, 'cygwin1.dll'))):
         return None
@@ -925,13 +929,6 @@ class Child:
             use_pty = False
             resize_with_escape = True
             self.bridge_exe = exe
-        read_fd, write_fd, pty_id = fast_data_types.open_pty(cols, rows, use_pty, resize_with_escape)  # ty: ignore[unresolved-attribute]
-        if use_pty:
-            self.inbox_conhost = not fast_data_types.pty_is_on_standalone_conpty(pty_id)  # ty: ignore[unresolved-attribute]
-        else:
-            # Cygwin hosts the native programs run on its pty on a hidden ConPTY,
-            # the one inside Windows
-            self.inbox_conhost = bool(self.bridge_exe)
         cwd = self.cwd or os.getcwd()
         if not os.path.isdir(cwd):
             # CreateProcessW fails with ERROR_DIRECTORY (WinError 267) when the cwd
@@ -941,15 +938,59 @@ class Child:
             cwd = os.path.expanduser('~')
             if not os.path.isdir(cwd):
                 cwd = os.getcwd()
-        pid = fast_data_types.spawn(pty_id, exe, cwd, tuple(argv), env)  # ty: ignore[missing-argument,invalid-argument-type]
-        self.pid = pid
+        try:
+            self._spawn_windows(exe, argv, env, cwd, cols, rows, use_pty, resize_with_escape)
+        except OSError as err:
+            # Elsewhere the forked child reports this in the window and waits for
+            # a key. Windows never starts one, so a kitten does it.
+            self.bridge_exe = ''
+            reason = (err.strerror or str(err)).replace('%1', os.path.basename(exe))
+            argv, env = self._windows_error_kitten('Failed to launch child', f'{exe}\nWith error: {reason}')
+            self._spawn_windows(argv[0], argv, env, cwd, cols, rows, False, False)
+        return self.pid
+
+    def _spawn_windows(
+        self, exe: str, argv: Sequence[str], env: Sequence[str], cwd: str, cols: int, rows: int, use_pty: bool, resize_with_escape: bool
+    ) -> None:
+        read_fd, write_fd, pty_id = fast_data_types.open_pty(cols, rows, use_pty, resize_with_escape)  # ty: ignore[unresolved-attribute]
+        try:
+            self.pid = fast_data_types.spawn(pty_id, exe, cwd, tuple(argv), tuple(env))  # ty: ignore[missing-argument,invalid-argument-type]
+        except OSError:
+            fast_data_types.close_pty(pty_id)  # ty: ignore[unresolved-attribute]
+            os.close(read_fd)
+            os.close(write_fd)
+            raise
+        if use_pty:
+            self.inbox_conhost = not fast_data_types.pty_is_on_standalone_conpty(pty_id)  # ty: ignore[unresolved-attribute]
+        else:
+            # Cygwin hosts the native programs run on its pty on a hidden ConPTY,
+            # the one inside Windows
+            self.inbox_conhost = bool(self.bridge_exe)
         self.pty_id = pty_id
         self.windows_write_fd = write_fd
         self.child_fd = read_fd
         self.terminal_ready_fd = -1  # ConPTY has no ready-signal pipe
         with suppress(OSError):
             os.set_blocking(read_fd, False)
-        return pid
+
+    def _windows_error_kitten(self, title: str, msg: str) -> tuple[list[str], list[str]]:
+        import json
+        import tempfile
+
+        from .constants import config_dir
+
+        # Read and deleted by the kitten, whose one input carries the keys
+        fd, path = tempfile.mkstemp(prefix='kitty-kitten-stdin-')
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump({'msg': msg, 'tb': ''}, f)
+        env = {
+            **self.final_env,
+            'KITTEN_RUNNING_AS_UI': '1',
+            'KITTY_CONFIG_DIRECTORY': config_dir,
+            'KITTY_KITTEN_NO_PTY': '1',
+            'KITTY_STDIN_DATA_FILE': path,
+        }
+        return [kitten_exe(), '__show_error__', '--title', title], [f'{k}={v}' for k, v in env.items()]
 
     def __del__(self) -> None:
         fd = getattr(self, 'terminal_ready_fd', -1)
