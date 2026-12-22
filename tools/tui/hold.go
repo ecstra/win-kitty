@@ -9,6 +9,7 @@ import (
 	"os/exec"
 
 	"github.com/kovidgoyal/kitty/tools/tui/loop"
+	"github.com/kovidgoyal/kitty/tools/utils"
 )
 
 var _ = fmt.Print
@@ -56,6 +57,7 @@ func ExecAndHoldTillEnter(cmdline []string) (int, error) {
 	} else {
 		cmd = exec.Command(cmdline[0], cmdline[1:]...)
 	}
+	utils.QuoteForBatchFile(cmd)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

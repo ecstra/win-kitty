@@ -8,6 +8,7 @@ Based on kitty 0.51.1.
 
 ### Fixed
 
+- Security: a file name can no longer run a command when your editor, or another program you set in kitty, is a `.cmd` or `.bat` file, as VS Code's `code` is. Windows read a character such as `&` in the name as its own, and a program in a kitty window, on a server too, can ask kitty to open the editor on a file it names. Names with `&`, `%` or a space now reach such a program whole. An argument with a line break is refused with an error, since these files cannot take one.
 - Bells work, in PowerShell and cmd as in MSYS2 and Cygwin shells. They sound, flash the taskbar while kitty is in the background, mark the tab, and run `command_on_bell` even while kitty has focus. `enable_audio_bell`, `bell_path` with a WAV file and `window_alert_on_bell` do their job.
 - kitty no longer types a space and a Backspace into PowerShell, cmd or another Windows program after a full screen program closes, which could reach a program that had opened an editor.
 - kitty started from a terminal no longer prints an error there each time a window opens with PowerShell, cmd or another Windows program.

@@ -589,6 +589,7 @@ func run_diff(file1, file2 string, num_of_context_lines int) (ok, is_different b
 
 		cmd = append(cmd, path1, path2)
 		c := exec.Command(cmd[0], cmd[1:]...)
+		utils.QuoteForBatchFile(c)
 		stdout, stderr := bytes.Buffer{}, bytes.Buffer{}
 		c.Stdout, c.Stderr = &stdout, &stderr
 		err = c.Run()

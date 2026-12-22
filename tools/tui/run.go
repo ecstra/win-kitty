@@ -221,6 +221,7 @@ var _ = debugprintln
 func RunCommandRestoringTerminalToSaneStateAfter(cmd []string) {
 	exe := utils.FindExe(cmd[0])
 	c := exec.Command(exe, cmd[1:]...)
+	utils.QuoteForBatchFile(c)
 	c.Stdout = os.Stdout
 	c.Stdin = os.Stdin
 	c.Stderr = os.Stderr

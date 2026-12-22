@@ -1510,7 +1510,7 @@ if sys.platform == 'win32':
         pty_id: int,
         exe: str,
         cwd: str,
-        argv: Tuple[str, ...],
+        argv: Tuple[str, ...] | str,
         env: Tuple[str, ...],
     ) -> int:
         pass

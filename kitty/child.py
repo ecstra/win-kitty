@@ -15,7 +15,7 @@ import kitty.fast_data_types as fast_data_types
 
 from .constants import handled_signals, is_freebsd, is_macos, is_windows, kitten_exe, kitty_base_dir, shell_integration_dir, shell_path, terminfo_dir
 from .types import run_once
-from .utils import cmdline_for_hold, is_same_executable, log_error, resolved_shell, which
+from .utils import batch_file_command_line, cmdline_for_hold, is_same_executable, log_error, resolved_shell, which
 
 if TYPE_CHECKING:
     from .launch_wrapper import LaunchRequest
@@ -455,6 +455,9 @@ def cygwin_pty_bridge_cmd(exe: str) -> list[str] | None:
     if not os.path.isfile(exe) and not os.path.isfile(f'{exe}.exe'):
         # The bridge would start and end without a word, where CreateProcess
         # fails and the window says why. Cygwin finds zsh.exe by the name zsh.
+        return None
+    if batch_file_command_line(exe, ()):
+        # Cygwin would quote the arguments its own way, not for cmd.exe
         return None
     d = os.path.dirname(os.path.abspath(exe))
     if not (os.path.exists(os.path.join(d, 'msys-2.0.dll')) or os.path.exists(os.path.join(d, 'cygwin1.dll'))):
@@ -952,9 +955,10 @@ class Child:
     def _spawn_windows(
         self, exe: str, argv: Sequence[str], env: Sequence[str], cwd: str, cols: int, rows: int, use_pty: bool, resize_with_escape: bool
     ) -> None:
+        exe, command = batch_file_command_line(exe, argv[1:]) or (exe, tuple(argv))
         read_fd, write_fd, pty_id = fast_data_types.open_pty(cols, rows, use_pty, resize_with_escape)  # ty: ignore[unresolved-attribute]
         try:
-            self.pid = fast_data_types.spawn(pty_id, exe, cwd, tuple(argv), tuple(env))  # ty: ignore[missing-argument,invalid-argument-type]
+            self.pid = fast_data_types.spawn(pty_id, exe, cwd, command, tuple(env))  # ty: ignore[missing-argument,invalid-argument-type]
         except OSError:
             fast_data_types.close_pty(pty_id)  # ty: ignore[unresolved-attribute]
             os.close(read_fd)
@@ -1008,7 +1012,10 @@ class Child:
             ans = cmdline_of_pid(pid)
         except Exception:
             ans = []
-        if not ans and pid in (self.pid, self.root_pid):
+        # The command line of a .cmd or .bat file is that of the cmd.exe running
+        # it, whose quoting only cmd.exe can read
+        runs_batch_file = is_windows and ans[1:5] == ['/e:ON', '/v:OFF', '/d', '/c'] and pid == self.root_pid
+        if runs_batch_file or (not ans and pid in (self.pid, self.root_pid)):
             ans = list(self.argv)
         return ans
 
