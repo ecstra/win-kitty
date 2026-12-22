@@ -90,6 +90,7 @@ from .fast_data_types import (
     pt_to_px,
     remove_timer,
     replace_c0_codes_except_nl_space_tab,
+    ring_window_bell,
     set_redirect_keys_to_overlay,
     set_window_logo,
     set_window_padding,
@@ -1793,11 +1794,13 @@ class Window:
         self.screen.send_escape_code_to_child(ESC_CSI, da1(get_options()))
 
     def on_bell(self) -> None:
+        if is_windows and not self.child.inbox_conhost:
+            ring_window_bell(self.id)
         cb = get_options().command_on_bell
         # The conhost of the ConPTY inside Windows turns parts of a shell's output
-        # into stray bells, so where it is in the way the command waits for kitty
-        # to be in the background, as the tab mark below does, rather than
-        # running on every prompt
+        # into stray bells, so where it is in the way there is no sound or flash
+        # and the command waits for kitty to be in the background, as the tab
+        # mark below does, rather than running on every prompt
         stray_bells = self.child.inbox_conhost and self.os_window_id == current_focused_os_window_id()
         if cb and cb != ['none'] and not stray_bells:
             import shlex

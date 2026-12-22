@@ -2,6 +2,15 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
+## Next (unreleased)
+
+Based on kitty 0.51.1.
+
+### Fixed
+
+- Bells work in PowerShell, cmd and other Windows programs. They sound, flash the taskbar while kitty is in the background, mark the tab, and run `command_on_bell` even while kitty has focus. `enable_audio_bell`, `bell_path` with a WAV file and `window_alert_on_bell` do their job. MSYS2 and Cygwin shells stay as they were.
+- kitty no longer types a space and a Backspace into PowerShell, cmd or another Windows program after a full screen program closes, which could reach a program that had opened an editor.
+
 ## 0.51.1-win.2 (2026-12-17)
 
 Based on kitty 0.51.1.

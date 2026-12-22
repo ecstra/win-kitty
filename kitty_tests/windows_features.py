@@ -562,7 +562,7 @@ class WindowsFeaturesTest(BaseTest):
         def ring(inbox_conhost: bool, focused: bool, is_active: bool = False) -> tuple[bool, bool]:
             w = SimpleNamespace(
                 child=SimpleNamespace(inbox_conhost=inbox_conhost, foreground_environ={'a': 'b'}, cmdline=['prog'], foreground_cwd=kitty_base_dir),
-                os_window_id=1, is_active=is_active, needs_attention=False, tabref=lambda: None)
+                id=7, os_window_id=1, is_active=is_active, needs_attention=False, tabref=lambda: None)
             with (
                 patch('kitty.window.current_focused_os_window_id', return_value=1 if focused else 2),
                 patch('subprocess.Popen') as popen,
@@ -576,6 +576,17 @@ class WindowsFeaturesTest(BaseTest):
         self.ae(ring(inbox_conhost=True, focused=True), (False, False))
         for inbox_conhost in (False, True):
             self.ae(ring(inbox_conhost, focused=False), (True, True))
+
+    def test_real_bells_sound_and_flash(self):
+        from kitty.window import Window
+
+        self.set_options()
+        for inbox_conhost in (False, True):
+            rung: list[int] = []
+            w = SimpleNamespace(id=7, child=SimpleNamespace(inbox_conhost=inbox_conhost), os_window_id=1, is_active=True)
+            with patch('kitty.window.ring_window_bell', rung.append), patch('kitty.window.current_focused_os_window_id', return_value=1):
+                Window.on_bell(w)
+            self.ae(rung, [] if inbox_conhost else [7])
 
     def test_the_standalone_conptys_first_sequence_is_no_error(self):
         # It asks the terminal to restore its window as it starts, CSI 1 t,

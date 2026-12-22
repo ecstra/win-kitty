@@ -79,7 +79,8 @@ Known missing, and confirmed so.
 
 kitty.conf options that do nothing or only part of their job on Windows yet.
 
-- The bell sound, `enable_audio_bell` and `bell_path`, the taskbar flash of `window_alert_on_bell`, and the tab's bell mark while kitty has focus. conhost turns parts of a shell's output into stray bells, which would make all three go off on many prompts until they are filtered out.
+- Bells in MSYS2 and Cygwin shells. There is no sound and no taskbar flash, and the tab's bell mark and `command_on_bell` work only while kitty is in the background, since the ConPTY inside Windows, which runs Windows programs there, can turn parts of their output into stray bells. In PowerShell, cmd and other Windows programs bells work fully.
+- `bell_path` plays WAV files only. Any other file gives the default Windows sound.
 - The scrollback pager, `scrollback_pager` and the actions that open it, such as ctrl+shift+h. The pager gets no scrollback, and the default `less` is not on a stock Windows PATH.
 - Fullscreen, the `toggle_fullscreen` action.
 - A size in cells, such as `initial_window_width 100c`, for a window placed across the border of two screens with different scaling, by `remember_window_position`, a session or `--position`. When the window, sized for either screen, would sit mostly on the other, it opens with the columns and lines that other screen's scaling gives, such as about 50 of 100 columns with a 200% screen left of a 100% one.
@@ -89,7 +90,6 @@ kitty.conf options that do nothing or only part of their job on Windows yet.
 - The 6 pixel resize band along the window's edges takes clicks meant for a tab bar at the bottom and for the scrollbar of the rightmost window. A maximized window has no band.
 - Custom pointer images. Every shape name maps to the nearest cursor Windows has.
 - `touch_scroll_multiplier` and `pixel_scroll`. A touchpad scrolls smoothly, by the wheel settings, but not by the pixel.
-- `command_on_bell` runs only while kitty is in the background, for the same stray bells as the bell sound.
 - Remote control from a background process, `remote_control_script`, `launch --type=background --allow-remote-control` and `kitten @ run --allow-remote-control`. The process runs, without a way back to kitty, and has to be something Windows starts by itself, such as an `.exe` or a `.bat`, so a Python or shell script is given with its interpreter.
 - `update_check_interval`.
 - `close_on_child_death`. A window always closes when its shell exits.

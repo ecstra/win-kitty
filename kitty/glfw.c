@@ -17,6 +17,9 @@
 #else
 #include "freetype_render_ui_text.h"
 #endif
+#ifdef _WIN32
+#include <mmsystem.h>
+#endif
 
 static bool glfw_is_loaded = false;
 #define debug debug_rendering
@@ -3214,6 +3217,16 @@ ring_audio_bell(OSWindow *w) {
 #ifdef __APPLE__
     (void)w;
     cocoa_system_beep(OPT(bell_path));
+#elif defined(_WIN32)
+    (void)w;
+    // Both only start the sound. PlaySoundW plays WAV files alone.
+    bool playing = false;
+    if (OPT(bell_path)) {
+        wchar_t path[MAX_PATH * 4];
+        playing = MultiByteToWideChar(CP_UTF8, 0, OPT(bell_path), -1, path, arraysz(path)) > 0 &&
+            PlaySoundW(path, NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+    if (!playing) MessageBeep(MB_OK);
 #else
     if (OPT(bell_path)) play_canberra_sound(OPT(bell_path), "kitty bell", true, "event", OPT(bell_theme));
     else {
@@ -3228,6 +3241,16 @@ ring_bell(PyObject *self UNUSED, PyObject *args) {
     if (!PyArg_ParseTuple(args, "|K", &os_window_id)) return NULL;
     OSWindow *w = os_window_for_id(os_window_id);
     ring_audio_bell(w);
+    Py_RETURN_NONE;
+}
+
+// The sound and the taskbar flash of a bell in a window, which screen_bell()
+// leaves to Window.on_bell on Windows, since only that knows a stray bell.
+static PyObject *
+ring_window_bell(PyObject *self UNUSED, PyObject *args) {
+    unsigned long long window_id;
+    if (!PyArg_ParseTuple(args, "K", &window_id)) return NULL;
+    request_window_attention(window_id, OPT(enable_audio_bell));
     Py_RETURN_NONE;
 }
 
@@ -4313,6 +4336,7 @@ static PyMethodDef module_methods[] = {
     METHODB(macos_cycle_through_os_windows, METH_O),
     METHODB(get_content_scale_for_window, METH_NOARGS),
     METHODB(ring_bell, METH_VARARGS),
+    METHODB(ring_window_bell, METH_VARARGS),
     METHODB(request_attention, METH_VARARGS),
     METHODB(cancel_bell_attention, METH_O),
     METHODB(toggle_fullscreen, METH_VARARGS),

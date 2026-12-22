@@ -3491,7 +3491,10 @@ screen_bell(Screen *self) {
         }
         self->ignore_bells.start = 0;
     }
+#ifndef _WIN32
+    // Window.on_bell does this on Windows, where some bells are stray
     request_window_attention(self->window_id, OPT(enable_audio_bell));
+#endif
     if (OPT(visual_bell_duration) > 0.0f) self->start_visual_bell_at = monotonic();
     if (self->window_id) fire_bell_shader_event(self->window_id);
     CALLBACK("on_bell", NULL);

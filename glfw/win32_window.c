@@ -1586,17 +1586,14 @@ void _glfwPlatformFocusWindow(_GLFWwindow* window) {
     SetForegroundWindow(window->win32.handle); SetFocus(window->win32.handle);
 }
 void _glfwPlatformSetWindowAttention(_GLFWwindow* window, bool requested) {
-    // Deliberately a no-op on Windows, for requests and cancels alike, since no
-    // flash is ever started to cancel. FlashWindowEx flashes the taskbar button.
-    // Under a Windows pseudoconsole, conhost re-renders the child's output and
-    // mangles the shell's BEL-terminated OSC sequences (window title, OSC 7 cwd,
-    // OSC 133 prompt marks -- emitted on every command and prompt), delivering the
-    // BEL terminators to kitty as standalone bells. That makes bell-on-attention
-    // fire constantly on noise (a taskbar flash on every kitten run/exit and
-    // prompt), most of it from sources kitty does not control (e.g. the shell/p10k
-    // title). So the taskbar alert is net-negative here and is disabled; the
-    // (focus-gated) tab bell indicator still covers genuine cases.
-    (void)window; (void)requested;
+    // Flashes the taskbar button until the window comes to the foreground. The
+    // stray bells of the ConPTY inside Windows never get here, as kitty's
+    // Window.on_bell drops them.
+    FLASHWINFO fi = {
+        .cbSize = sizeof(fi), .hwnd = window->win32.handle,
+        .dwFlags = requested ? FLASHW_TRAY | FLASHW_TIMERNOFG : FLASHW_STOP,
+    };
+    FlashWindowEx(&fi);
 }
 int _glfwPlatformWindowBell(_GLFWwindow* window) { (void) window; return MessageBeep(0xFFFFFFFF) ? true : false; }
 
