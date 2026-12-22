@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 
@@ -47,8 +46,7 @@ type CmdResult struct {
 
 func (c cmd_renderer) Render(path string) (m map[string][]byte, mi metadata, img *images.ImageData, err error) {
 	cmdline := append(slices.Clone(c.cmdline), path)
-	cmd := exec.Command(cmdline[0], cmdline[1:]...)
-	utils.QuoteForBatchFile(cmd)
+	cmd := utils.Command(cmdline[0], cmdline[1:]...)
 	cmd.Stdin = nil
 	set_process_session_leader(cmd)
 	var stdout, stderr bytes.Buffer

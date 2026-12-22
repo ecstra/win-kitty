@@ -113,6 +113,7 @@ from .terminfo import get_capabilities
 from .types import CloseEvent, MouseEvent, NeighborsMap, OverlayType, WindowGeometry, ac, run_once
 from .typing_compat import BossType, ChildType, EdgeLiteral, TabType, TypedDict
 from .utils import (
+    batch_file_command_line,
     color_as_int,
     docs_url,
     is_same_executable,
@@ -131,6 +132,8 @@ from .utils import (
     sanitize_title,
     sanitize_url_for_display_to_user,
     shlex_split,
+    which,
+    windows_popen,
 )
 
 MatchPatternType = Union[Pattern[str], tuple[Pattern[str], Optional[Pattern[str]]]]
@@ -1819,11 +1822,9 @@ class Window:
                 env = self.child.final_env.copy()
             env['KITTY_CHILD_CMDLINE'] = ' '.join(map(shlex.quote, self.child.cmdline))
             if is_windows:
-                # preexec_fn raises ValueError on Windows, where there are no
-                # inherited signal handlers for it to reset. A failure must not
-                # keep the bell from marking the tab.
+                # A failure must not keep the bell from marking the tab
                 try:
-                    subprocess.Popen(cb, env=env, cwd=self.child.foreground_cwd, creationflags=subprocess.CREATE_NO_WINDOW)
+                    windows_popen(cb, env=env, cwd=self.child.foreground_cwd)
                 except OSError as err:
                     log_error(f'Failed to run command_on_bell: {err}')
             else:
@@ -2268,7 +2269,11 @@ class Window:
                 notify(self, opts, nm)
                 self.screen.bell()
             elif action == 'command':
-                open_cmd([x.replace('%c', self.last_cmd_cmdline).replace('%s', exit_status) for x in notify_cmdline])
+                cmdline = self.last_cmd_cmdline
+                if is_windows and batch_file_command_line(which(notify_cmdline[0]) or notify_cmdline[0], ()):
+                    # These cannot be given a line end
+                    cmdline = ' '.join(cmdline.splitlines())
+                open_cmd([x.replace('%c', cmdline).replace('%s', exit_status) for x in notify_cmdline])
             else:
                 raise ValueError(f'Unknown action in option `notify_on_cmd_finish`: {action}')
 

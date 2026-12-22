@@ -293,7 +293,10 @@ def batch_file_command_line(exe: str, args: Iterable[str]) -> tuple[str, str] | 
         plain = arg and arg[-1] != '\\' and all(c.isalnum() or c in '#$*+-./:?@\\_' for c in arg)
         line.append(arg if plain else quoted(arg))
     cmd = os.environ.get('SystemRoot', r'C:\Windows').replace('/', '\\') + r'\System32\cmd.exe'
-    return cmd, f'"{cmd}" /e:ON /v:OFF /d /c "{" ".join(line)}"'
+    command_line = f'"{cmd}" /e:ON /v:OFF /d /c "{" ".join(line)}"'
+    if len(command_line.encode('utf-16-le', 'surrogatepass')) // 2 > 8191:
+        raise OSError(errno.E2BIG, 'the command line is too long for a .cmd or .bat file', exe)
+    return cmd, command_line
 
 
 def windows_popen(cmd: Sequence[str], **kw: Any) -> 'PopenType[bytes]':
@@ -303,11 +306,11 @@ def windows_popen(cmd: Sequence[str], **kw: Any) -> 'PopenType[bytes]':
     # signal handlers to reset and descriptors reach the child as its standard
     # handles. CREATE_NO_WINDOW keeps a console program from flashing a window.
     kw['creationflags'] = subprocess.CREATE_NO_WINDOW  # ty: ignore[unresolved-attribute]
-    if cmd[0].rstrip('. ').lower().endswith(('.cmd', '.bat')):
-        batch = batch_file_command_line(which(cmd[0]) or cmd[0], cmd[1:])
-        if batch is None:
-            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), cmd[0])
+    if batch := batch_file_command_line(which(cmd[0]) or cmd[0], cmd[1:]):
         return subprocess.Popen(batch[1], executable=batch[0], **kw)
+    if cmd[0].rstrip('. ').lower().endswith(('.cmd', '.bat')):
+        # Popen looks in more folders and would start one it finds there unquoted
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), cmd[0])
     return subprocess.Popen(cmd, **kw)
 
 

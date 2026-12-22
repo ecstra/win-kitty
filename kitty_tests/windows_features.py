@@ -697,7 +697,9 @@ os.replace(path + '.new', path)
             'held window': lambda *a: in_a_window(*a, hold=True),
             'background': in_the_background,
             'open_url_with': lambda script, cwd, wrote: open_cmd([script], names, cwd=cwd),
+            'held window, without the extension': lambda script, *a: in_a_window(script.removesuffix('.cmd'), *a, hold=True),
             'by name': lambda script, cwd, wrote: open_cmd(['ed.cmd'], names, cwd=kitty_base_dir),
+            'by name without the extension': lambda script, cwd, wrote: open_cmd(['ed'], names, cwd=kitty_base_dir),
             'with a trailing dot': lambda script, cwd, wrote: open_cmd([f'{script}.'], names, cwd=cwd),
         }.items():
             with self.subTest(way=way), self.batch_file(
@@ -744,11 +746,87 @@ os.replace(path + '.new', path)
                 open_cmd([missing], 'x', cwd=tdir)
             self.assertFalse(os.path.exists(os.path.join(tdir, 'ran.txt')))
 
+    def test_batch_files_say_so_when_an_argument_is_too_long_for_them(self):
+        # cmd.exe takes 8191 characters, and a % takes 8 of them. Without a
+        # window what it prints is lost.
+        from kitty.utils import open_cmd
+
+        self.set_options({'shell_integration': frozenset({'disabled'})})
+        reason = 'the command line is too long for a .cmd or .bat file'
+        with self.batch_file(f'@"{kitty_exe()}" +launch "%~dp0dump.py" %*\n') as (tdir, script):
+            for arg in ('x' * 8200, 'https://example.com/?q=' + '%E3%81%82' * 300, '🐱' * 4100):
+                with self.assertRaisesRegex(OSError, reason):
+                    open_cmd([script], arg, cwd=tdir)
+                with self.child_in_window([script, arg], tdir) as (_, output_until):
+                    self.assertIn(reason, output_until(lambda out: b'Enter' in out))
+            fits = 'x' * 7000
+            open_cmd([script], fits, cwd=tdir).wait()
+            with open(os.path.join(tdir, 'args.json')) as f:
+                self.ae(json.load(f), [fits])
+
+    def test_a_finished_command_of_many_lines_still_reaches_a_batch_file(self):
+        from kitty.options.utils import NotifyOnCmdFinish
+        from kitty.window import Window
+
+        with self.batch_file(f'@"{kitty_exe()}" +launch "%~dp0dump.py" %*\n') as (tdir, script):
+            path = os.path.join(tdir, 'args.json')
+            self.set_options({'notify_on_cmd_finish': NotifyOnCmdFinish('always', 0, 'command', (script, '%s', '%c'))})
+            for cmdline in ('git commit -m "a\nb"', 'git commit -m "a\r\nb"'):
+                w = SimpleNamespace(
+                    id=7, last_cmd_output_start_time=1e-9, last_cmd_cmdline=cmdline, last_cmd_exit_status=0,
+                    call_watchers=lambda *a: None, watchers=SimpleNamespace(on_cmd_startstop=()))
+                with patch('kitty.window.get_boss'):
+                    Window.handle_cmd_end(w, '1')
+                end = time.monotonic() + 10
+                while not os.path.exists(path) and time.monotonic() < end:
+                    time.sleep(0.01)
+                with open(path) as f:
+                    self.ae(json.load(f), ['1', 'git commit -m "a b"'])
+                os.remove(path)
+
+    def test_command_on_bell_is_not_one_from_the_folder_of_the_window(self):
+        from kitty.window import Window
+
+        with self.batch_file('@echo rang>"%~dp0rang.txt"\n') as (tdir, _), self.batch_file('@echo rang>"%~dp0rang.txt"\n') as (elsewhere, _):
+            self.set_options({'command_on_bell': ['ed.cmd']})
+            w = SimpleNamespace(
+                child=SimpleNamespace(inbox_conhost=False, bridge_exe='', foreground_environ=dict(os.environ), cmdline=['prog'], foreground_cwd=elsewhere),
+                id=7, os_window_id=1, is_active=True, needs_attention=False, tabref=lambda: None)
+            with (
+                patch.dict(os.environ, {'PATH': f'{tdir}{os.pathsep}{os.environ["PATH"]}'}),
+                patch('kitty.window.current_focused_os_window_id', return_value=1),
+            ):
+                Window.on_bell(w)
+            end = time.monotonic() + 10
+            rang = [os.path.join(x, 'rang.txt') for x in (tdir, elsewhere)]
+            while not any(map(os.path.exists, rang)) and time.monotonic() < end:
+                time.sleep(0.01)
+            self.ae([os.path.exists(x) for x in rang], [True, False])
+
+    def test_a_batch_file_as_launch_wrapper_is_not_the_windows_shell(self):
+        # New windows open in the folder of the shell, and it is no background program
+        from kitty.launch_wrapper import LaunchRequest, load_prefix_func
+
+        self.set_options({'shell_integration': frozenset({'disabled'})})
+        self.addCleanup(load_prefix_func.clear_override)
+        shell = [os.environ['SystemRoot'] + r'\System32\cmd.exe', '/d', '/k', 'echo ready']
+        with self.batch_file('@set WRAPPED=1\n@%*\n') as (tdir, script):
+            slashes = script.replace('\\', '/')
+            for name, hold in ((script, False), (script, True), (slashes, False), (slashes, True), (slashes.removesuffix('.cmd'), True)):
+                load_prefix_func.set_override(lambda ctx, name=name: [name])
+                with (
+                    self.subTest(name=name, hold=hold),
+                    self.child_in_window(shell, tdir, hold=hold, launch_request=LaunchRequest('tab')) as (c, output_until),
+                ):
+                    self.assertIn('ready', output_until(lambda out: b'ready' in out))
+                    self.ae(c.cmdline, shell)
+
     def test_batch_files_beside_the_msys2_runtime_skip_the_pty_bridge(self):
         # Cygwin would start cmd.exe for one with quoting of its own
         from kitty.child import cygwin_pty_bridge_cmd
 
-        with self.batch_file('') as (tdir, script):
+        # It would install kitty's terminfo two folders up
+        with self.batch_file('') as (tdir, script), patch('kitty.child.ensure_msys2_terminfo'):
             for name in ('msys-2.0.dll', 'python3.exe', 'prog.exe'):
                 open(os.path.join(tdir, name), 'w').close()
             self.assertIsNotNone(cygwin_pty_bridge_cmd(os.path.join(tdir, 'prog.exe')))
@@ -757,8 +835,14 @@ os.replace(path + '.new', path)
 
     def test_copying_a_window_with_a_batch_file_runs_it_with_the_same_arguments(self):
         self.set_options({'shell_integration': frozenset({'disabled'})})
+        names = [*self.names_cmd_could_trip_over, 'say "hi there" now', '{"a": 1, "b c": 2}']
+        # The program the script runs is the one copied
+        with self.batch_file(f'@"{kitty_exe()}" +runpy "import time; time.sleep(60)" %*\n') as (tdir, script):
+            with self.child_in_window([script, *names], tdir) as (c, output_until):
+                output_until(lambda out: c.foreground_cmdline[1:2] == ['+runpy'])
+                self.ae(c.foreground_cmdline[3:], names)
         with self.batch_file('@echo ready\n@set /p x=\n') as (tdir, script):
-            argv = [script, *self.names_cmd_could_trip_over]
+            argv = [script.replace('/', '\\'), *names]
             for hold in (False, True):
                 with self.subTest(hold=hold), self.child_in_window(argv, tdir, hold=hold) as (c, output_until):
                     self.assertIn('ready', output_until(lambda out: b'ready' in out))

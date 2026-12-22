@@ -498,7 +498,18 @@ def _is_program(arg0: str, name: str) -> bool:
     # Whether arg0 is that of the program run as name. Programs run by name
     # can have the path they were found at as argv[0], for example, when run
     # by the hold kitten, or when they are scripts.
-    return arg0 == name or (os.sep not in name and os.path.basename(arg0) == name)
+    if arg0 == name or (os.sep not in name and os.path.basename(arg0) == name):
+        return True
+    if not is_windows or not arg0.lower().endswith(('.cmd', '.bat')):
+        return False
+    # These run by their full path, also when found by a name without the extension
+    if not name.lower().endswith(('.cmd', '.bat')):
+        arg0 = arg0[:-4]
+    if os.path.dirname(name):
+        name = os.path.abspath(name)
+    else:
+        arg0 = os.path.basename(arg0)
+    return os.path.normcase(arg0) == os.path.normcase(name)
 
 
 def _runs_as_script(cmdline: tuple[str, ...], name: str, args: tuple[str, ...]) -> bool:
@@ -1012,10 +1023,7 @@ class Child:
             ans = cmdline_of_pid(pid)
         except Exception:
             ans = []
-        # The command line of a .cmd or .bat file is that of the cmd.exe running
-        # it, whose quoting only cmd.exe can read
-        runs_batch_file = is_windows and ans[1:5] == ['/e:ON', '/v:OFF', '/d', '/c'] and pid == self.root_pid
-        if runs_batch_file or (not ans and pid in (self.pid, self.root_pid)):
+        if not ans and pid in (self.pid, self.root_pid):
             ans = list(self.argv)
         return ans
 

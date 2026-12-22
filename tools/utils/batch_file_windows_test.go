@@ -55,7 +55,9 @@ func TestBatchFilesGetTheirArgumentsWhole(t *testing.T) {
 		`a"b&tool&"c`, `"&tool&"`, `\"&tool&"`, `a\\"b`, `ends\`, `a b\`, "", ">f", "!PATH!", "it's (x).txt", "k=v,w;x",
 		"Données 日本 🐱.txt", "a\u00a0b", "+12",
 	}
-	for _, path := range []string{script, script + "."} {
+	// VS Code's bin/code is how people name its code.cmd
+	without_extension := strings.TrimSuffix(script, ".cmd")
+	for _, path := range []string{script, script + ".", without_extension, filepath.ToSlash(without_extension)} {
 		c := exec.Command(path, names...)
 		c.Dir = dir
 		c.Env = append(os.Environ(), print_args_env_var+"=1")
@@ -84,6 +86,13 @@ func TestBatchFilesGetTheirArgumentsWhole(t *testing.T) {
 		QuoteForBatchFile(c)
 		if err := c.Run(); err == nil || !strings.Contains(err.Error(), "line break") {
 			t.Fatalf("%#v was not refused: %v", arg, err)
+		}
+	}
+	for _, arg := range []string{strings.Repeat("x", 8200), strings.Repeat("%E3%81%82", 300), strings.Repeat("🐱", 4100)} {
+		c := exec.Command(script, arg)
+		QuoteForBatchFile(c)
+		if err := c.Run(); err == nil || !strings.Contains(err.Error(), "too long for a .cmd or .bat file") {
+			t.Fatalf("an argument cmd.exe has no room for was not refused: %v", err)
 		}
 	}
 	c := exec.Command(filepath.Join(dir, "missing.cmd"), "x")

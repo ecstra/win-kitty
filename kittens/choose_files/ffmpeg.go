@@ -15,6 +15,7 @@ import (
 	"github.com/hako/durafmt"
 	"github.com/kovidgoyal/imaging/magick"
 	"github.com/kovidgoyal/kitty/tools/icons"
+	"github.com/kovidgoyal/kitty/tools/utils"
 	"github.com/kovidgoyal/kitty/tools/utils/humanize"
 	"github.com/kovidgoyal/kitty/tools/utils/images"
 )
@@ -33,7 +34,7 @@ var (
 )
 
 func ffmpeg_thumbnail_cmd(path, outpath string) *exec.Cmd {
-	return exec.Command(
+	return utils.Command(
 		"ffmpeg", "-loglevel", "fatal", "-y", "-an", "-sn", "-dn", "-i", path, "-t", fmt.Sprintf("%f", video_duration),
 		"-vf", fmt.Sprintf("fps=%d,scale=%d:-1:flags=lanczos", video_fps, video_width),
 		"-c:v", "libwebp", "-lossless", "0", "-compression_level", "0", "-q:v",
@@ -72,7 +73,7 @@ type FFMpegMetadata struct {
 }
 
 func ffmpeg_metadata_cmd(path string) *exec.Cmd {
-	return exec.Command(
+	return utils.Command(
 		"ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", path,
 	)
 }

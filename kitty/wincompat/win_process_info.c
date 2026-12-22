@@ -13,7 +13,6 @@
 #include <winternl.h>
 #include <tlhelp32.h>
 #include <psapi.h>
-#include <shellapi.h>
 
 /* Offset of CurrentDirectory (a CURDIR: UNICODE_STRING DosPath + HANDLE) inside
  * RTL_USER_PROCESS_PARAMETERS on x64. winternl.h does not expose this field, and
@@ -92,6 +91,55 @@ open_process(PyObject *pid_) {
  * UNICODE_STRING without reading the other process's memory. */
 #define PROCESS_COMMAND_LINE_INFORMATION ((PROCESSINFOCLASS)60)
 
+/* Split a command line as the C runtime does, which reads a doubled quote inside
+ * quotes as a quote. CommandLineToArgvW ends the argument there instead, and
+ * a .cmd or .bat file passes such quotes on to the programs it starts, see
+ * batch_file_command_line() in utils.py. */
+static PyObject*
+split_command_line(const wchar_t *p) {
+    PyObject *ans = PyList_New(0);
+    wchar_t *arg = malloc((wcslen(p) + 1) * sizeof(wchar_t));
+    if (!ans || !arg) { Py_CLEAR(ans); PyErr_NoMemory(); }
+    while (ans && *(p += wcsspn(p, L" \t"))) {
+        size_t n = 0;
+        bool in_quotes = false;
+        for (; *p && (in_quotes || (*p != L' ' && *p != L'\t')); p++) {
+            const size_t num = wcsspn(p, L"\\");
+            if (num) {
+                const bool before_quote = p[num] == L'"';
+                for (size_t i = 0; i < (before_quote ? num / 2 : num); i++) arg[n++] = L'\\';
+                p += num - 1;
+                if (before_quote && num % 2) { arg[n++] = L'"'; p++; }
+            } else if (*p != L'"') arg[n++] = *p;
+            else if (in_quotes && p[1] == L'"') { arg[n++] = L'"'; p++; }
+            else in_quotes = !in_quotes;
+        }
+        PyObject *item = PyUnicode_FromWideChar(arg, n);
+        if (!item || PyList_Append(ans, item) != 0) Py_CLEAR(ans);
+        Py_XDECREF(item);
+    }
+    free(arg);
+    return ans;
+}
+
+/* A .cmd or .bat file kitty or a kitten started shows as the cmd.exe running
+ * it. Returns the command line of the script itself, with batch_file_command_line()'s
+ * quoting for cmd.exe undone, or line as it is for any other program. */
+static wchar_t*
+without_cmd_exe(wchar_t *line) {
+    static const wchar_t started[] = L"\\cmd.exe\" /e:ON /v:OFF /d /c \"", percent[] = L"%%cd:~,%";
+    wchar_t *end_of_exe = line[0] == L'"' ? wcschr(line + 1, L'"') : NULL;
+    if (!end_of_exe || end_of_exe - line < 9 || wcsncmp(end_of_exe - 8, started, arraysz(started) - 1) != 0) return line;
+    wchar_t *script = end_of_exe - 8 + arraysz(started) - 1, *w = script;
+    for (const wchar_t *r = script; *r; r++) {
+        *w++ = *r;
+        if (wcsncmp(r, percent, arraysz(percent) - 1) == 0) r += arraysz(percent) - 2;
+    }
+    if (w > script) w--;  // the quote that ends the whole command
+    *w = 0;
+    return script;
+}
+
 static PyObject*
 cmdline_of_process(PyObject *self UNUSED, PyObject *pid_) {
     static PFN_NtQueryInformationProcess NtQIP = NULL;
@@ -111,22 +159,12 @@ cmdline_of_process(PyObject *self UNUSED, PyObject *pid_) {
         return NULL;
     }
     CloseHandle(h);
-    PyObject *ans = PyList_New(0);
-    /* CommandLineToArgvW turns an empty line into this process's own path */
     const size_t n = us->Length / sizeof(wchar_t);
-    wchar_t *line = n ? calloc(n + 1, sizeof(wchar_t)) : NULL;
-    if (ans && line) {
-        memcpy(line, us->Buffer, n * sizeof(wchar_t));
-        int argc = 0;
-        wchar_t **argv = CommandLineToArgvW(line, &argc);
-        for (int i = 0; argv && i < argc; i++) {
-            PyObject *arg = PyUnicode_FromWideChar(argv[i], -1);
-            if (!arg || PyList_Append(ans, arg) != 0) { Py_XDECREF(arg); Py_CLEAR(ans); break; }
-            Py_DECREF(arg);
-        }
-        if (argv) LocalFree(argv);
-    }
-    free(line); free(us);
+    wchar_t *line = calloc(n + 1, sizeof(wchar_t));
+    if (line && n) memcpy(line, us->Buffer, n * sizeof(wchar_t));
+    free(us);
+    PyObject *ans = line ? split_command_line(without_cmd_exe(line)) : PyErr_NoMemory();
+    free(line);
     return ans;
 }
 
