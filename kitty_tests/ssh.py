@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 from contextlib import suppress
 from functools import lru_cache
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from kittens.ssh.utils import get_connection_data
 from kitty.constants import is_macos, kitten_exe, kitty_base_dir, runtime_dir
@@ -34,6 +36,25 @@ def files_in(path):
     for record in os.walk(path):
         for f in record[-1]:
             yield os.path.relpath(os.path.join(record[0], f), path)
+
+
+class CopiedEnvironment(BaseTest):
+    def test_what_the_user_connects_with_stays_on_this_machine(self):
+        # launch --cwd=current --copy-env from a window running the ssh kitten
+        from kitty.window import CwdRequest
+
+        self.set_options()
+        window = SimpleNamespace(
+            id=1, screen=SimpleNamespace(last_reported_cwd='file://server/home/me'), ssh_kitten_cmdline=lambda: ['kitten', 'ssh', 'server'])
+        env = {
+            'KITTY_KITTEN_RUN_MODULE': 'ssh_askpass', 'SSH_ASKPASS': '/kitten', 'SSH_ASKPASS_REQUIRE': 'force', 'KITTY_SSH_ASKPASS_HOST': 'server',
+            'KITTY_SSH_ASKPASS_USER': 'me', 'KITTY_SSH_ASKPASS_OVERRIDES': '["password text:secret"]',
+            'KITTY_SSH_ASKPASS_SSH_ARGS': '["-J","ops@bastion.corp","--","server"]', 'MINE': 'kept',
+        }
+        argv = ['prog']
+        with patch('kitty.window.get_boss', return_value=SimpleNamespace(window_id_map={1: window})):
+            CwdRequest(window).modify_argv_for_launch_with_cwd(argv, env)
+        self.ae([x for x in argv if x.startswith('--kitten=env=')], ['--kitten=env=MINE=kept'])
 
 
 @skip_on_windows('the ssh kitten drives a pty and expects a Unix host environment')

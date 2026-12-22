@@ -587,7 +587,12 @@ class WindowsFeaturesTest(BaseTest):
             text_file = os.path.join(tdir, 'notes.txt')
             with open(text_file, 'w') as t:
                 t.write('not a program')
-            for exe, error in (('no-such-program-xyz', 2), (os.path.join(tdir, 'missing', 'prog.exe'), 3), (text_file, 193)):
+            cases = [('no-such-program-xyz', 2), (os.path.join(tdir, 'missing', 'prog.exe'), 3), (text_file, 193)]
+            # The pty bridge would start for this one, and end without a word
+            msys2_bin = os.path.join(os.path.dirname(sys.base_prefix), 'usr', 'bin')
+            if os.path.exists(os.path.join(msys2_bin, 'python3.exe')):
+                cases.append((f'{msys2_bin}\\no-such-shell.exe', 2))
+            for exe, error in cases:
                 out = output_of(exe)
                 self.assertIn('Failed to launch child', out)
                 reason = ctypes.FormatError(error).rstrip('.').replace('%1', os.path.basename(exe))

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,8 +88,11 @@ func generateTOTP(secret string, digits, period int64, t time.Time) (string, err
 // With ProxyJump a second ssh connects to the jump host. It inherits our
 // environment and so asks us too, but the saved password is not for that host.
 type prompt_target struct {
-	user, host string
-	via_proxy  bool
+	user, host, jump_hosts string
+	via_proxy              bool
+	// A jump host goes by the same names, on another port or by a shared
+	// HostKeyAlias, so a prompt does not tell which of them asks
+	shares_names bool
 }
 
 func parse_prompt_target(ssh_config string) (ans prompt_target) {
@@ -103,7 +107,12 @@ func parse_prompt_target(ssh_config string) (ans prompt_target) {
 		case "hostkeyalias":
 			ans.host = val
 		case "proxyjump", "proxycommand":
-			ans.via_proxy = ans.via_proxy || (val != "" && val != "none")
+			if val != "" && val != "none" {
+				ans.via_proxy = true
+				if key == "proxyjump" {
+					ans.jump_hosts = val
+				}
+			}
 		}
 	}
 	if ans.host == "" {
@@ -115,29 +124,52 @@ func parse_prompt_target(ssh_config string) (ans prompt_target) {
 func prompt_target_from_ssh(ssh_args []string) (ans prompt_target, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, SSHExe(), append([]string{"-G"}, ssh_args...)...).Output()
-	if err != nil {
+	read := func(args ...string) (prompt_target, error) {
+		output, err := exec.CommandContext(ctx, SSHExe(), append([]string{"-G"}, args...)...).Output()
+		return parse_prompt_target(string(output)), err
+	}
+	if ans, err = read(ssh_args...); err != nil {
 		return
 	}
-	return parse_prompt_target(string(output)), nil
+	// The config file is all ssh hands on to the ssh for a jump host
+	var config_file []string
+	if i := slices.Index(ssh_args, "-F"); i > -1 && i+1 < len(ssh_args) {
+		config_file = ssh_args[i : i+2]
+	}
+	seen := map[string]bool{"": true}
+	for pending := strings.Split(ans.jump_hosts, ","); len(pending) > 0; pending = pending[1:] {
+		if hop := pending[0]; !seen[hop] {
+			seen[hop] = true
+			jump, err := read(append(slices.Clone(config_file), "ssh://"+strings.TrimPrefix(hop, "ssh://"))...)
+			if err != nil {
+				return ans, err
+			}
+			ans.shares_names = ans.shares_names || (jump.user == ans.user && strings.EqualFold(jump.host, ans.host))
+			pending = append(pending, strings.Split(jump.jump_hosts, ",")...)
+		}
+	}
+	return
 }
 
 func (self prompt_target) is_asked_for_by(prompt string) bool {
+	if self.shares_names {
+		return false
+	}
 	// "(user@host) text of the server" for keyboard interactive, checked first
 	// as the text can hold anything, and "user@host's password: " otherwise,
-	// where ssh cuts the user at 30 bytes and the host at 128
+	// where an old ssh cut the user at 30 bytes and the host at 128
 	name, found := "", false
-	user, host := self.user, self.host
 	if strings.HasPrefix(prompt, "(") {
 		name, _, found = strings.Cut(prompt[1:], ") ")
-	} else if name, _, found = strings.Cut(prompt, "'s password:"); found {
-		user, host = user[:min(len(user), 30)], host[:min(len(host), 128)]
+	} else {
+		name, _, found = strings.Cut(prompt, "'s password:")
 	}
 	at := strings.LastIndex(name, "@")
 	if !found || at < 0 {
 		return !self.via_proxy
 	}
-	return name[:at] == user && strings.EqualFold(name[at+1:], host)
+	names := func(user, host string) bool { return name[:at] == user && strings.EqualFold(name[at+1:], host) }
+	return names(self.user, self.host) || names(self.user[:min(len(self.user), 30)], self.host[:min(len(self.host), 128)])
 }
 
 func is_prompt_for_target(prompt string) bool {
@@ -146,7 +178,48 @@ func is_prompt_for_target(prompt string) bool {
 		return false
 	}
 	target, err := prompt_target_from_ssh(ssh_args)
-	return err == nil && target.is_asked_for_by(prompt)
+	if err != nil {
+		return false
+	}
+	// ssh 8.4 is the first the askpass is forced on, and the only one of those
+	// to pass on a server's own text as it is, which a jump host can word as
+	// the prompt of the target
+	if target.via_proxy && GetSSHVersion() == (SSHVersion{Major: 8, Minor: 4}) {
+		return false
+	}
+	return target.is_asked_for_by(prompt)
+}
+
+// The password or one time code from ssh.conf that answers the prompt, if any
+func saved_answer(msg string) (string, error) {
+	host := os.Getenv("KITTY_SSH_ASKPASS_HOST")
+	user := os.Getenv("KITTY_SSH_ASKPASS_USER")
+	if host == "" {
+		return "", nil
+	}
+	var overrides []string
+	_ = json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_OVERRIDES")), &overrides)
+	cfg, _, err := load_config(host, user, overrides)
+	if err != nil || cfg == nil {
+		return "", nil
+	}
+	use_password := isPasswordPrompt(msg) && cfg.Password != ""
+	use_otp := isOTPPrompt(msg) && cfg.Totp_secret != ""
+	if (!use_password && !use_otp) || !is_prompt_for_target(msg) {
+		return "", nil
+	}
+	if err = resolve_secrets(cfg, false); err != nil {
+		return "", err
+	}
+	if use_password && cfg.Password != "" {
+		return cfg.Password, nil
+	}
+	if use_otp && cfg.Totp_secret != "" {
+		if code, err := generateTOTP(cfg.Totp_secret, int64(cfg.Totp_digits), int64(cfg.Totp_period), time.Now()); err == nil {
+			return code, nil
+		}
+	}
+	return "", nil
 }
 
 func RunSSHAskpass() int {
@@ -161,29 +234,11 @@ func RunSSHAskpass() int {
 
 	// Auto-fill from ssh.conf if configured
 	if !is_confirm && !is_fingerprint_check {
-		host := os.Getenv("KITTY_SSH_ASKPASS_HOST")
-		user := os.Getenv("KITTY_SSH_ASKPASS_USER")
-		if host != "" {
-			var overrides []string
-			_ = json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_OVERRIDES")), &overrides)
-			if cfg, _, err := load_config(host, user, overrides); err == nil && cfg != nil && (cfg.Password != "" || cfg.Totp_secret != "") && is_prompt_for_target(msg) {
-				if err = resolve_secrets(cfg, false); err != nil {
-					return fatal(err)
-				}
-				// Password autofill
-				if isPasswordPrompt(msg) && cfg.Password != "" {
-					fmt.Println(cfg.Password)
-					return 0
-				}
-				// OTP autofill
-				if isOTPPrompt(msg) && cfg.Totp_secret != "" {
-					code, err := generateTOTP(cfg.Totp_secret, int64(cfg.Totp_digits), int64(cfg.Totp_period), time.Now())
-					if err == nil {
-						fmt.Println(code)
-						return 0
-					}
-				}
-			}
+		if answer, err := saved_answer(msg); err != nil {
+			return fatal(err)
+		} else if answer != "" {
+			fmt.Println(answer)
+			return 0
 		}
 	}
 	q := map[string]any{

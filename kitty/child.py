@@ -452,6 +452,10 @@ def cygwin_pty_bridge_cmd(exe: str) -> list[str] | None:
     shell-integration/msys2/pty-bridge.py), else None.'''
     if os.environ.get('KITTY_NO_CYGWIN_PTY') == '1':
         return None
+    if not os.path.isfile(exe):
+        # The bridge would start and end without a word, where CreateProcess
+        # fails and the window says why
+        return None
     d = os.path.dirname(os.path.abspath(exe))
     if not (os.path.exists(os.path.join(d, 'msys-2.0.dll')) or os.path.exists(os.path.join(d, 'cygwin1.dll'))):
         return None

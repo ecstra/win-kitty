@@ -3,9 +3,12 @@
 
 
 import os
+import socket
 import unittest
 from contextlib import contextmanager
+from unittest.mock import patch
 
+from kitty.guess_mime_type import guess_type
 from kitty.utils import get_editor
 
 from .base import BaseTest, is_windows
@@ -82,10 +85,44 @@ action launch other $FILE_PATH $FILE
             (r'\\server\share\a#b.txt', 'other', r'\\server\share\a#b.txt', 'a#b.txt'),
             (r'sub\notes.txt', 'other', r'sub\notes.txt', 'notes.txt'),
             ('file:///home/me/notes.txt', 'other', '/home/me/notes.txt', 'notes.txt'),
+            (r'.\a#b%20c.txt', 'other', r'.\a#b%20c.txt', 'a#b%20c.txt'),
+            ('sub/a#b.txt', 'other', r'sub\a#b.txt', 'a#b.txt'),
+            ('//server/share/a.txt', 'other', r'\\server\share\a.txt', 'a.txt'),
+            ('file:///c/Users/me/notes.txt', 'local', r'C:\Users\me\notes.txt', 'notes.txt', ''),
+            (f'file://{socket.gethostname()}/c/Users/me/a.txt', 'other', r'C:\Users\me\a.txt', 'a.txt'),
+            ('file://elsewhere/c/Users/me/a.txt', 'other', '/c/Users/me/a.txt', 'a.txt'),
         ):
             with self.subTest(url=url):
                 acts = tuple(actions_for_url(url, spec))
                 self.ae([(a.func, *a.args) for a in acts], [('launch', target, *args)])
+        for pattern in ('/c:/projects/*', 'c:/projects/*'):
+            acts = tuple(actions_for_url('file:///C:/projects/x.txt', f'protocol file\npath {pattern}\naction launch matched\n'))
+            self.ae([a.args for a in acts], [('matched',)], pattern)
+
+    @unittest.skipUnless(is_windows, 'Windows paths')
+    def test_kitty_open_hands_the_editor_the_file(self):
+        from kitty.open_actions import actions_for_launch, default_launch_actions
+
+        self.set_options()
+        self.addCleanup(default_launch_actions.clear_cached)
+        for editor, separator in ((['vim'], ('--',)), (['notepad.exe'], ())):
+            default_launch_actions.clear_cached()
+            for url, path in {
+                r'C:\a\notes.txt': r'C:\a\notes.txt',
+                r'.\notes#1.txt': r'.\notes#1.txt',
+                '//server/share/a.txt': r'\\server\share\a.txt',
+                'file://server/share/a%20b.txt': r'\\server\share\a b.txt',
+                'file://localhost/C:/a/b.txt': r'C:\a\b.txt',
+            }.items():
+                with (
+                    self.subTest(editor=editor, url=url),
+                    patch('kitty.open_actions.get_editor', return_value=editor),
+                    patch('kitty.open_actions.load_launch_actions', return_value=()),
+                    # The file's type comes from its name here, no server is asked
+                    patch('kitty.open_actions.guess_type', lambda p, **kw: guess_type(p)),
+                ):
+                    acts = tuple(actions_for_launch(url))
+                    self.ae([a.args for a in acts], [('--type=os-window', '--', *editor, *separator, path)])
 
     def test_config_dir_files_ignored(self):
         import tempfile

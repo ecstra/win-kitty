@@ -9,7 +9,7 @@ import shlex
 from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from typing import Any, NamedTuple
-from urllib.parse import ParseResult, unquote, urlparse
+from urllib.parse import ParseResult, quote, unquote, urlparse
 
 from .conf.utils import KeyAction, to_cmdline_implementation
 from .constants import config_dir, config_dir_files_ignored, is_windows
@@ -18,7 +18,7 @@ from .guess_mime_type import guess_type, mime_types_for_matching
 from .options.utils import ActionAlias, MapType, resolve_aliases_and_parse_actions
 from .types import run_once
 from .typing_compat import MatchType
-from .utils import expandvars, get_editor, log_error, resolved_shell
+from .utils import expandvars, get_editor, get_hostname, log_error, resolved_shell, windows_file_url
 
 
 class MatchCriteria(NamedTuple):
@@ -134,8 +134,10 @@ def url_matches_criterion(purl: 'ParseResult', url: str, unquoted_path: str, mc:
     if mc.type == 'path':
         import fnmatch
 
+        path = unquoted_path.lower()
         try:
-            return fnmatch.fnmatchcase(unquoted_path.lower(), mc.value)
+            # On Windows the path of a file URL, /c:/x, matches as well as c:/x
+            return fnmatch.fnmatchcase(path, mc.value) or (path[1:3] == ':/' and fnmatch.fnmatchcase(f'/{path}', mc.value))
         except Exception:
             return False
 
@@ -162,24 +164,38 @@ def url_matches_criteria(purl: 'ParseResult', url: str, unquoted_path: str, crit
     return True
 
 
-def actions_for_url_from_list(url: str, actions: Iterable[OpenAction]) -> Iterator[KeyAction]:
-    if is_windows and re.match(r'[a-zA-Z]:(?:\\|/(?!/))|\\\\', url):
-        # A path as Windows writes it, whose drive letter urlparse takes for a
-        # protocol and whose name it cuts at a # or a ?
-        path = url.replace('\\', '/')
+def windows_path_from_url_path(path: str) -> str:
+    # The /C:/x of a file URL and the /c/x of MSYS2 and Cygwin shells as C:/x
+    path = path.replace('\\', '/')
+    if not path.startswith('//'):
+        path = unquote(windows_file_url(f'file://{quote(path)}')[len('file://') :])
+        if re.match(r'/[a-zA-Z]:(?:/|$)', path):
+            path = path[1:]
+    return path
+
+
+def actions_for_url_from_list(url: str, actions: Iterable[OpenAction], for_launch: bool = False) -> Iterator[KeyAction]:
+    if is_windows and not re.match(r'[a-zA-Z][a-zA-Z0-9+.-]+:|[a-zA-Z]://', url):
+        # No protocol, so a path as Windows writes it, whose drive letter
+        # urlparse takes for one and whose name it cuts at a # or a ?
+        path = windows_path_from_url_path(url) if url.startswith('/') else url.replace('\\', '/')
         purl = ParseResult('file', '', path, '', '', '')
-        file_path = url.replace('/', '\\')
     else:
         try:
             purl = urlparse(url)
         except Exception:
             return
-        path = file_path = unquote(purl.path)
-        if is_windows and purl.scheme in ('', 'file'):
-            path = path.replace('\\', '/')
-            if re.match(r'/[a-zA-Z]:(?:/|$)', path):  # file:///C:/x
-                path = path[1:]
-                file_path = path.replace('/', '\\')
+        path = unquote(purl.path)
+        if is_windows and purl.scheme == 'file':
+            if purl.netloc.lower() in ('', 'localhost', get_hostname().lower()):
+                path = windows_path_from_url_path(path)
+            elif for_launch:
+                # Windows writes a share so. In a link a program printed, it is
+                # a file on the machine that program runs on.
+                path = f'//{unquote(purl.netloc)}{path}'
+    file_path = path
+    if is_windows and purl.scheme == 'file' and not re.match(r'/(?!/)', path):
+        file_path = path.replace('/', '\\')
     up = purl.path
     netloc = unquote(purl.netloc) if purl.netloc else ''
     if purl.query:
@@ -263,9 +279,12 @@ action show_kitty_doc $URL_PATH
 
 @run_once
 def default_launch_actions() -> tuple[OpenAction, ...]:
+    end_of_options = '-- '
+    if is_windows and os.path.basename(get_editor()[0]).lower() in ('notepad', 'notepad.exe'):
+        end_of_options = ''  # Notepad reads it as part of the file's name
     return tuple(
         parse(
-            """\
+            f"""\
 # Open script files. Change confirm-always to confirm-never or confirm-if-needed to
 # disable confirmation for all or executable files respectively.
 protocol file
@@ -291,7 +310,7 @@ action launch --hold --type=os-window -- kitten __confirm_and_run_exe__ $FILE_PA
 # Open text files without fragments in the editor
 protocol file
 mime text/*
-action launch --type=os-window -- $EDITOR -- $FILE_PATH
+action launch --type=os-window -- $EDITOR {end_of_options}$FILE_PATH
 
 # Open image files with icat
 protocol file
@@ -324,8 +343,8 @@ def actions_for_launch(url: str) -> Iterator[KeyAction]:
     if url.startswith('kitty://') and not url.startswith('kitty:///launch/'):
         return
     found = False
-    for action in actions_for_url_from_list(url, load_launch_actions()):
+    for action in actions_for_url_from_list(url, load_launch_actions(), for_launch=True):
         found = True
         yield action
     if not found:
-        yield from actions_for_url_from_list(url, default_launch_actions())
+        yield from actions_for_url_from_list(url, default_launch_actions(), for_launch=True)

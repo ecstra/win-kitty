@@ -225,6 +225,11 @@ class CwdRequest:
                     if env.get('KITTY_KITTEN_RUN_MODULE') == 'ssh_askpass':
                         for k in ('KITTY_KITTEN_RUN_MODULE', 'SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE'):
                             env.pop(k, None)
+                        # What the user connects with, a password from the
+                        # command line among it
+                        for k in tuple(env):
+                            if k.startswith('KITTY_SSH_ASKPASS_'):
+                                del env[k]
                     for k in (
                         'HOME',
                         'USER',
