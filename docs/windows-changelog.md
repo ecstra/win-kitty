@@ -2,12 +2,14 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
-## Next (unreleased)
+## 0.51.1-win.3 (2026-12-22)
 
 Based on kitty 0.51.1.
 
 ### Fixed
 
+- Security: a file name can no longer run a command when your editor, or another program you set in kitty or a kitten, is a `.cmd` or `.bat` file, as VS Code's `code` is. Windows read a character such as `&` in the name as its own, and a program in a kitty window, on a server too, can ask kitty to open the editor on a file it names. Names with `&`, `%` or a space now reach such a program whole. An argument with a line break, or one too long for these files, is refused with an error, and `notify_on_cmd_finish` gives them a command of many lines as one line.
+- `open_url_with`, `command_on_bell` and `notify_on_cmd_finish` can name a `.cmd` or `.bat` file without its extension, as in `code`, which was not found before. One named without its folder is looked for on your PATH only, so a file of the same name in the folder you are in no longer runs in its place.
 - Bells work, in PowerShell and cmd as in MSYS2 and Cygwin shells. They sound, flash the taskbar while kitty is in the background, mark the tab, and run `command_on_bell` even while kitty has focus. `enable_audio_bell`, `bell_path` with a WAV file and `window_alert_on_bell` do their job.
 - kitty no longer types a space and a Backspace into PowerShell, cmd or another Windows program after a full screen program closes, which could reach a program that had opened an editor.
 - kitty started from a terminal no longer prints an error there each time a window opens with PowerShell, cmd or another Windows program.

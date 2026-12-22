@@ -10,7 +10,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -83,7 +82,7 @@ func get_ssh_file(hostname, rpath string) (string, error) {
 		cmd = append(cmd, "-C", "/")
 	}
 	cmd = append(cmd, rpath)
-	c := exec.Command(cmd[0], cmd[1:]...)
+	c := utils.Command(cmd[0], cmd[1:]...)
 	c.Stdin, c.Stderr = os.Stdin, os.Stderr
 	stdout, err := c.Output()
 	if err != nil {

@@ -590,14 +590,17 @@ create_kill_on_close_job(void) {
     return job;
 }
 
-/* spawn(pty_id, exe, cwd, argv_tuple, env_tuple) -> pid */
+/* spawn(pty_id, exe, cwd, argv_tuple or a finished command line, env_tuple) -> pid */
 static PyObject*
 spawn(PyObject *self UNUSED, PyObject *args) {
     int id; const char *exe, *cwd; PyObject *argv_p, *env_p;
-    if (!PyArg_ParseTuple(args, "issO!O!", &id, &exe, &cwd, &PyTuple_Type, &argv_p, &PyTuple_Type, &env_p)) return NULL;
+    if (!PyArg_ParseTuple(args, "issOO!", &id, &exe, &cwd, &argv_p, &PyTuple_Type, &env_p)) return NULL;
     if (id < 0 || id >= MAX_PTYS || !ptys[id].in_use) { PyErr_SetString(PyExc_ValueError, "invalid pty id"); return NULL; }
+    const char *line = NULL;
+    if (PyUnicode_Check(argv_p)) { if (!(line = PyUnicode_AsUTF8(argv_p))) return NULL; }
+    else if (!PyTuple_Check(argv_p)) { PyErr_SetString(PyExc_TypeError, "argv must be a tuple or a string"); return NULL; }
 
-    wchar_t *cmdline = build_command_line(argv_p);
+    wchar_t *cmdline = line ? utf8_to_wide(line) : build_command_line(argv_p);
     wchar_t *envblock = build_env_block(env_p);
     wchar_t *wcwd = utf8_to_wide(cwd);
     wchar_t *wexe = (exe && exe[0]) ? utf8_to_wide(exe) : NULL;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPL v3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
+import errno
 import fcntl
 import os
 import re
@@ -265,6 +266,67 @@ def command_for_open(program: str | list[str] = 'default') -> list[str]:
     return cmd
 
 
+def batch_file_command_line(exe: str, args: Iterable[str]) -> tuple[str, str] | None:
+    '''The program and command line that run exe with args on Windows when it is a
+    .cmd or .bat file, None when it is not one.
+
+    Windows runs these through cmd.exe, which reads characters such as & and % in
+    the arguments as its own, so a file name could run a program. This quotes them
+    for cmd.exe as Rust's standard library does since CVE-2024-24576.'''
+    # Without the trailing dots and spaces Windows drops from a name. MSYS2's
+    # Python joins paths with a / in its shells, which cmd.exe takes for a switch.
+    exe = os.path.abspath(exe).replace('/', '\\')
+    if not exe.lower().endswith(('.cmd', '.bat')) or not os.path.isfile(exe):
+        return None
+
+    def quoted(arg: str) -> str:
+        # Backslashes count double before a quote. cmd.exe has no way to escape a
+        # %, so each is followed by a variable that is always empty.
+        arg = re.sub(r'(\\+)("|\Z)', r'\1\1\2', arg).replace('"', '""').replace('%', '%%cd:~,%')
+        return f'"{arg}"'
+
+    line = [quoted(exe)]
+    for arg in args:
+        if any(c in arg for c in '\r\n\0'):
+            raise OSError(errno.EINVAL, 'a .cmd or .bat file cannot be given an argument with a line break', exe)
+        # A script can compare a plain argument, which quotes would break
+        plain = arg and arg[-1] != '\\' and all(c.isalnum() or c in '#$*+-./:?@\\_' for c in arg)
+        line.append(arg if plain else quoted(arg))
+    cmd = os.environ.get('SystemRoot', r'C:\Windows').replace('/', '\\') + r'\System32\cmd.exe'
+    command_line = f'"{cmd}" /e:ON /v:OFF /d /c "{" ".join(line)}"'
+    if len(command_line.encode('utf-16-le', 'surrogatepass')) // 2 > 8191:
+        raise OSError(errno.E2BIG, 'the command line is too long for a .cmd or .bat file', exe)
+    return cmd, command_line
+
+
+def windows_popen(cmd: Sequence[str], **kw: Any) -> 'PopenType[bytes]':
+    import shutil
+    import subprocess
+
+    # preexec_fn and pass_fds raise on Windows, where there are no inherited
+    # signal handlers to reset and descriptors reach the child as its standard
+    # handles. CREATE_NO_WINDOW keeps a console program from flashing a window.
+    kw['creationflags'] = subprocess.CREATE_NO_WINDOW  # ty: ignore[unresolved-attribute]
+    name = cmd[0]
+    failure: OSError = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), name)
+    if not name.rstrip('. ').lower().endswith(('.cmd', '.bat')):
+        try:
+            return subprocess.Popen(cmd, **kw)
+        except OSError as err:
+            # Windows adds only .exe to a name, and VS Code's bin/code, which is
+            # no program, sits beside its code.cmd
+            if getattr(err, 'winerror', 0) not in (2, 193):  # not found, not a program
+                raise
+            failure = err
+    # A name alone is not looked for in the current folder, whose files can be anyone's
+    folders = [''] if os.path.dirname(name) else filter(None, os.environ.get('PATH', '').split(os.pathsep))
+    for folder in folders:
+        path = os.path.join(folder, name)
+        if batch := batch_file_command_line(shutil.which(path) or path, cmd[1:]):
+            return subprocess.Popen(batch[1], executable=batch[0], **kw)
+    raise failure
+
+
 def open_cmd(
     cmd: Iterable[str] | list[str], arg: None | Iterable[str] | str = None, cwd: str | None = None, extra_env: dict[str, str] | None = None
 ) -> 'PopenType[bytes]':
@@ -281,14 +343,7 @@ def open_cmd(
         env = os.environ.copy()
         env.update(extra_env)
     if is_windows:
-        # preexec_fn raises ValueError on Windows before the process is even
-        # created, so opening anything failed here regardless of the command.
-        # There are no inherited signal handlers to reset, so there is nothing
-        # for it to do. CREATE_NO_WINDOW keeps a console based handler from
-        # flashing a window on its way past.
-        return subprocess.Popen(
-            tuple(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd or None,
-            env=env, creationflags=subprocess.CREATE_NO_WINDOW)  # ty: ignore[unresolved-attribute]
+        return windows_popen(tuple(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd or None, env=env)
     return subprocess.Popen(
         tuple(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd or None, preexec_fn=clear_handled_signals, env=env
     )

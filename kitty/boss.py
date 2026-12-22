@@ -192,6 +192,7 @@ from .utils import (
     startup_notification_handler,
     timed_debug_print,
     which,
+    windows_popen,
 )
 from .window import CommandOutput, CwdRequest, Window, global_watchers
 
@@ -3648,10 +3649,7 @@ class Boss:
             def run(stdin: int | None, stdout: int | None, stderr: int | None) -> None:
                 try:
                     if is_windows:
-                        # preexec_fn and pass_fds both raise on Windows, and the
-                        # descriptors the child needs reach it as its standard handles
-                        p = subprocess.Popen(
-                            cmd, env=env, cwd=cwd, stdin=stdin, stdout=stdout, stderr=stderr, creationflags=subprocess.CREATE_NO_WINDOW)
+                        p = windows_popen(cmd, env=env, cwd=cwd, stdin=stdin, stdout=stdout, stderr=stderr)
                     else:
                         p = subprocess.Popen(
                             cmd, env=env, cwd=cwd, preexec_fn=clear_handled_signals, pass_fds=pass_fds, stdin=stdin, stdout=stdout, stderr=stderr)

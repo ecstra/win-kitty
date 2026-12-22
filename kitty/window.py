@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # License: GPL v3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
+import errno
 import json
 import os
 import re
@@ -131,6 +132,7 @@ from .utils import (
     sanitize_title,
     sanitize_url_for_display_to_user,
     shlex_split,
+    windows_popen,
 )
 
 MatchPatternType = Union[Pattern[str], tuple[Pattern[str], Optional[Pattern[str]]]]
@@ -1819,11 +1821,9 @@ class Window:
                 env = self.child.final_env.copy()
             env['KITTY_CHILD_CMDLINE'] = ' '.join(map(shlex.quote, self.child.cmdline))
             if is_windows:
-                # preexec_fn raises ValueError on Windows, where there are no
-                # inherited signal handlers for it to reset. A failure must not
-                # keep the bell from marking the tab.
+                # A failure must not keep the bell from marking the tab
                 try:
-                    subprocess.Popen(cb, env=env, cwd=self.child.foreground_cwd, creationflags=subprocess.CREATE_NO_WINDOW)
+                    windows_popen(cb, env=env, cwd=self.child.foreground_cwd)
                 except OSError as err:
                     log_error(f'Failed to run command_on_bell: {err}')
             else:
@@ -2268,7 +2268,14 @@ class Window:
                 notify(self, opts, nm)
                 self.screen.bell()
             elif action == 'command':
-                open_cmd([x.replace('%c', self.last_cmd_cmdline).replace('%s', exit_status) for x in notify_cmdline])
+                args = [x.replace('%c', self.last_cmd_cmdline).replace('%s', exit_status) for x in notify_cmdline]
+                try:
+                    open_cmd(args)
+                except OSError as err:
+                    if not is_windows or err.errno != errno.EINVAL:
+                        raise
+                    # A .cmd or .bat file cannot be given a line end
+                    open_cmd([' '.join(x.splitlines()) for x in args])
             else:
                 raise ValueError(f'Unknown action in option `notify_on_cmd_finish`: {action}')
 

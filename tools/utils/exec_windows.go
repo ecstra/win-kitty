@@ -12,6 +12,7 @@ import (
 func Exec(argv0 string, argv []string, envv []string) error {
 	c := exec.Command(argv0)
 	c.Args = argv
+	QuoteForBatchFile(c)
 	c.Env = envv
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	// After a real exec there is nothing left for Ctrl+C to kill but the
