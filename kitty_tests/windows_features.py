@@ -852,7 +852,14 @@ os.replace(path + '.new', path)
                         while not any(map(os.path.exists, ran)) and time.monotonic() < end:
                             time.sleep(0.01)
                         self.ae([os.path.exists(x) for x in ran], [True, False], name)
-                        os.remove(ran[0])
+                        # cmd.exe makes the file a moment before it closes it
+                        while os.path.exists(ran[0]):
+                            try:
+                                os.remove(ran[0])
+                            except PermissionError:
+                                if time.monotonic() > end:
+                                    raise
+                                time.sleep(0.01)
 
     def test_a_batch_file_as_launch_wrapper_is_not_the_windows_shell(self):
         # New windows open in the folder of the shell, and it is no background program
