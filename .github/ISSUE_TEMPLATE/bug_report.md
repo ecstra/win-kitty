@@ -1,32 +1,30 @@
 ---
 name: Bug report
-about: Create a bug report
+about: Something in win-kitty does not work
 title: ''
 labels: bug
 assignees: ''
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**What happened**
+What you saw, and what you expected instead.
 
-**To Reproduce**
-Steps to reproduce the behavior:
+**How to make it happen**
 1. XXX
 2. YYY
-3. ZZZ
-4. See error
+3. See error
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**Your setup**
+- win-kitty version, such as 0.51.1-win.3:
+- Windows version, which `winver` shows:
+- Shell, such as pwsh, cmd or MSYS2 zsh:
 
-**Environment details**
+**Debug output**
 ```
-Press Ctrl+Shift+F6 (cmd+option+comma on macOS) in kitty, to copy debug output about kitty and its
-configuration to the clipboard and paste it here.
-
-On older versions of kitty, run kitty --debug-config instead
+Press Ctrl+Shift+F6 in kitty to copy its debug output, and paste it here.
+If kitty does not open, run kitty --debug-config in another terminal instead.
 ```
 
-**Additional context**
-Try to reproduce the problem with `kitty --config NONE` if you cannot then post a minimal kitty.conf that reproduces the problem. If the problem involves interaction with some other terminal program post a minimal config for that program to reproduce the problem as well.
+**Anything else**
+A screenshot helps when something looks wrong. If you can, try `kitty --config NONE` too. If the problem is gone with it, post the smallest kitty.conf that brings it back.

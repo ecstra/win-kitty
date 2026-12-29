@@ -1,18 +1,23 @@
 # Security Policy
 
-## Supported Versions
+win-kitty is my Windows port of kitty, so there are two places to report a
+security problem.
 
-There are no security specific releases of kitty. Security bugs are fixed
-and released just like all other bugs.
+## In the Windows port
 
-## Reporting a vulnerability
+Report it privately with
+[GitHub's form](https://github.com/ecstra/win-kitty/security/advisories/new),
+not in a public issue. Say what happens, how to make it happen, and which
+version you are on, which `kitty --version` tells you.
 
-Preferably send an email to kovid at kovidgoyal.net or open a private security
-advisory using the GitHub security advisory facility.
+That covers anything that happens on Windows, the installer and the releases
+here. When you are not sure where it belongs, report it here.
 
-Note that I will generally respond to security communication within 72 hours. Once
-the bug is confirmed, it will be fixed or at least mitigated within another 72
-hours, at which time the fix will typically be committed to master and hence be
-public. That timeline might be extended based on the severity of the issue and the
-current state of master in terms of making a new release, if so, it will be
-done in consultation with the issue reporter.
+I work on this in my free time, so I cannot promise a date. Security problems go
+first, and the fix ships in the next release. Only the latest release gets fixes.
+
+## In kitty itself
+
+If it also happens in kitty on Linux or macOS, report it to Kovid Goyal the way
+[kitty's own security policy](https://github.com/kovidgoyal/kitty/security/policy)
+says.

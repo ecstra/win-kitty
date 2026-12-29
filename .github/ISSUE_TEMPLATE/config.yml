@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/ecstra/win-kitty/security/advisories/new
+    about: Report it privately here, not in a public issue.
+  - name: kitty on Linux or macOS
+    url: https://github.com/kovidgoyal/kitty/issues
+    about: Bugs that also happen there belong on kitty's own tracker.
