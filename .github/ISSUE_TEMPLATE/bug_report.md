@@ -23,7 +23,7 @@ What you saw, and what you expected instead.
 **Debug output**
 ```
 Press Ctrl+Shift+F6 in kitty to copy its debug output, and paste it here.
-If kitty does not open, run kitty --debug-config in another terminal instead.
+Skip this if kitty does not open.
 ```
 
 **Anything else**
