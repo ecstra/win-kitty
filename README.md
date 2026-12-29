@@ -155,4 +155,6 @@ Outside a UCRT64 shell, run `export GOROOT=/ucrt64/lib/go` first, or Go cannot f
 
 kitty is made by [Kovid Goyal](https://github.com/kovidgoyal), and everything that makes it good is his work. This fork adds the Windows port, by **ecstra**. The [upstream documentation](https://sw.kovidgoyal.net/kitty/) applies here too.
 
+If win-kitty is useful to you, you can [sponsor me](https://github.com/sponsors/ecstra). That supports my work, not kitty itself, which you can support on [Kovid's page](https://sw.kovidgoyal.net/kitty/support/).
+
 Licensed under GPLv3, the same as upstream.
