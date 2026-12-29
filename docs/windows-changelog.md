@@ -2,6 +2,14 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
+## Next (unreleased)
+
+Based on kitty 0.51.1.
+
+### Changed
+
+- Windows' list of installed apps shows the full version, such as `0.51.1-win.4`, and names me as the publisher.
+
 ## 0.51.1-win.3 (2026-12-22)
 
 Based on kitty 0.51.1.
