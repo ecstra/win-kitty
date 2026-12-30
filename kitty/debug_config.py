@@ -2,6 +2,7 @@
 # License: GPLv3 Copyright: 2021, Kovid Goyal <kovid at kovidgoyal.net>
 
 import os
+import platform
 import re
 import socket
 import sys
@@ -18,7 +19,7 @@ from kittens.tui.operations import colored, styled
 from .child import cmdline_of_pid
 from .cli import version
 from .colors import theme_colors
-from .constants import extensions_dir, is_macos, is_wayland, kitty_base_dir, kitty_exe, shell_path
+from .constants import extensions_dir, is_macos, is_wayland, is_windows, kitty_base_dir, kitty_exe, shell_path
 from .fast_data_types import Color, SingleKey, current_fonts, glfw_get_system_color_theme, gpu_driver_version_string, num_users, wayland_compositor_data
 from .options.types import Options as KittyOpts
 from .options.types import defaults, secret_options
@@ -298,7 +299,7 @@ def debug_config(opts: KittyOpts | None = None, global_shortcuts: dict[str, Sing
     out = StringIO()
     p = partial(print, file=out)
     p(version(add_rev=True))
-    p(' '.join(os.uname()))
+    p(' '.join(platform.uname()[:5] if is_windows else os.uname()))
     if is_macos:
         import subprocess
 
@@ -309,7 +310,7 @@ def debug_config(opts: KittyOpts | None = None, global_shortcuts: dict[str, Sing
     with suppress(Exception), open('/etc/lsb-release', encoding='utf-8', errors='replace') as f:
         p(f.read().strip())
     if not is_macos:
-        p('Running under:', green(compositor_name()))
+        p('Running under:', green('Windows' if is_windows else compositor_name()))
     p(green('OpenGL:'), gpu_driver_version_string())
     p(green('Frozen:'), 'True' if getattr(sys, 'frozen', False) else 'False')
     p(green('Fonts:'))
