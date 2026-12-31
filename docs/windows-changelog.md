@@ -2,9 +2,14 @@
 
 What changed in each release of kitty for Windows, newest first. What upstream kitty changed is in [its own changelog](https://sw.kovidgoyal.net/kitty/changelog/).
 
-## Next (unreleased)
+## 0.51.1-win.4 (2026-12-31)
 
 Based on kitty 0.51.1.
+
+### Fixed
+
+- Ctrl+Shift+F6 shows kitty's debug report and copies it. It only showed an error before.
+- A program that asks kitty which system it runs on gets `Windows` as the answer. It got none before.
 
 ### Changed
 
