@@ -27,6 +27,19 @@ only_on_windows = unittest.skipUnless(is_windows, 'checks features that were mis
 AF_UNIX = 1  # Winsock's, which CPython does not define on Windows
 
 
+def once_free(use, path: str, timeout: float = 10):
+    # Windows refuses a file for as long as the program that made it, or a virus
+    # scanner after it, has it open, which is a moment longer than it takes to appear
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            return use(path)
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.01)
+
+
 def silent_wav(seconds: float, format_tag: int = 1, bits: int = 16) -> bytes:
     samples = bytes(int(8000 * seconds) * bits // 8)
     fmt = struct.pack('<HHIIHH', format_tag, 1, 8000, 1000 * bits, bits // 8, bits)
@@ -719,7 +732,7 @@ os.replace(path + '.new', path)
                     time.sleep(0.01)
                 self.assertFalse(os.path.exists(path('ran.txt')), 'a name ran a program')
                 self.assertTrue(os.path.exists(path('args.json')), 'the script did not get to its program')
-                with open(path('args.json')) as f:
+                with once_free(open, path('args.json')) as f:
                     self.ae(json.load(f), names)
                 self.assertTrue(os.path.exists(path('plain.txt')), 'a plain argument has no quotes')
 
@@ -763,7 +776,7 @@ os.replace(path + '.new', path)
                     self.assertIn(reason, output_until(lambda out: b'Enter' in out))
             fits = 'x' * 7000
             open_cmd([script], fits, cwd=tdir).wait()
-            with open(os.path.join(tdir, 'args.json')) as f:
+            with once_free(open, os.path.join(tdir, 'args.json')) as f:
                 self.ae(json.load(f), [fits])
 
     def test_a_finished_command_of_many_lines_still_reaches_a_batch_file(self):
@@ -782,9 +795,9 @@ os.replace(path + '.new', path)
                 end = time.monotonic() + 10
                 while not os.path.exists(path) and time.monotonic() < end:
                     time.sleep(0.01)
-                with open(path) as f:
+                with once_free(open, path) as f:
                     self.ae(json.load(f), ['1', 'git commit -m "a b"'])
-                os.remove(path)
+                once_free(os.remove, path)
 
     def test_command_on_bell_is_not_one_from_the_folder_of_the_window(self):
         from kitty.window import Window
@@ -852,14 +865,7 @@ os.replace(path + '.new', path)
                         while not any(map(os.path.exists, ran)) and time.monotonic() < end:
                             time.sleep(0.01)
                         self.ae([os.path.exists(x) for x in ran], [True, False], name)
-                        # cmd.exe makes the file a moment before it closes it
-                        while os.path.exists(ran[0]):
-                            try:
-                                os.remove(ran[0])
-                            except PermissionError:
-                                if time.monotonic() > end:
-                                    raise
-                                time.sleep(0.01)
+                        once_free(os.remove, ran[0])
 
     def test_a_batch_file_as_launch_wrapper_is_not_the_windows_shell(self):
         # New windows open in the folder of the shell, and it is no background program
