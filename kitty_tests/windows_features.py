@@ -1086,3 +1086,10 @@ os.waitpid(pid, 0)
         reported = []
         parse_bytes(self.create_screen(), b'\x1b[1t', lambda *a: reported.append(a))
         self.assertFalse([a for a in reported if 'error' in a], reported)
+
+    def test_programs_that_ask_for_the_system_name_get_it(self):
+        from kitty.terminfo import get_capabilities
+
+        for name in ('query-os-name', 'query-os_name'):
+            query = name.encode().hex()
+            self.ae(list(get_capabilities(query, None)), [f'1+r{query}={b"Windows".hex()}'])
