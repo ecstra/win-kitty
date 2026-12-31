@@ -296,7 +296,7 @@ One command does everything. It builds kitty including the `.pyd` copy, builds b
 ./packaging/windows/make-installer.sh
 ```
 
-There is no need to build separately first. `dist/install.log` records what the installer did.
+There is no need to build separately first. For a release, pass its full version, as in `make-installer.sh 0.51.1-win.4`, which Windows then shows in its list of installed apps. `dist/install.log` records what the installer did.
 
 ## Where the Windows code lives
 
